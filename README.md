@@ -130,8 +130,14 @@ must-not-ship hits.
   what Docling 2.159.1 gives for a workbook, probed offline: sheets, table splits, cell offsets,
   merged cells, formulas, numbers, hidden sheets. It also gives the rule that maps a cell to its
   worksheet coordinate. `sources/xlsx_reader.py` turns Docling's output into plain `SheetTable`
-  contracts with that rule. The XLSX loader, ingestion and eval come next.
-- **Not yet:** the rest of lesson 6, and lesson 7's XLSX trap fixtures.
+  contracts with that rule. `sources/xlsx_loader.py` loads each table from its sheet with real
+  cell ranges (EXP-002 is `exposures!A3:E3`). `sources.xlsx.toml` ingests the workbook into
+  DuckDB with the same counts as the CSVs. The store keeps each XLSX row's range, provenance
+  status and cells, so XLSX citations are rebuilt exactly (Decision 28). `ingest` and `evaluate`
+  build `practice.xlsx` when it is missing (Decision 29). The ranges stay `table_level` until
+  they are checked against openpyxl.
+- **Not yet:** the openpyxl check of XLSX citations, verified ranges, format parity and `inspect`
+  for XLSX (the rest of lesson 6), and lesson 7's XLSX trap fixtures.
 
 ## Current eval score
 
@@ -160,8 +166,11 @@ document. KA-6 passes by failing visibly: its explainer call gets an injected ti
 answer is `failed` with `model_timeout`. `uv run pytest -m live` (through `with-mistral`) runs the
 same eleven cases as tests, and all pass.
 
-XLSX scores 0/11 on every stage until lesson 6, because its sources do not load yet and its cases
-are not run ([Decision 18](docs/DECISIONS.md#decision-18-how-to-run-the-eval-for-a-format-whose-ingestion-failed)).
+**XLSX (scripted, after Step 49):** `sheet-rag evaluate --format xlsx` gives 11/11 on every
+stage except citation_verified, which is **7/11**, with 0 must-not-ship hits. The four cases
+that cite exposure or snapshot rows (KA-1, KA-2, X-1, X-2) give the right answers and
+citations, but nothing can verify an XLSX citation yet: the openpyxl check is the next step.
+The live eval has not been run on XLSX yet.
 
 ## Setup and commands
 
@@ -171,7 +180,7 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 uv sync                                   # install (editable) with dev and eval groups
 uv run sheet-rag ingest                   # load + validate sources.toml into DuckDB
 uv run sheet-rag inspect data/exposures.csv   # what the loader sees, line by line
-uv run sheet-rag fixtures build           # write the XLSX fixtures to artifacts/fixtures/xlsx/
+uv run sheet-rag fixtures build           # write the XLSX fixtures (ingest/evaluate build them if missing)
 uv run sheet-rag evaluate                 # run the eval: --format csv|xlsx|both
 ~/.local/bin/with-mistral uv run sheet-rag evaluate --live   # the eval against Mistral
 ~/.local/bin/with-mistral uv run pytest -m live              # the live tests
