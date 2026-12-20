@@ -4,6 +4,7 @@ Commands (ingest, inspect, ask, evaluate, fixtures, report, index) are added les
 """
 
 import asyncio
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -35,6 +36,7 @@ from sheet_rag.evaluation.runner import (
     citation_checker,
     policy_index,
     run_and_score,
+    vector_policy_index,
 )
 from sheet_rag.evaluation.scoring import score_not_run
 from sheet_rag.evaluation.scripts import script_for
@@ -49,7 +51,8 @@ from sheet_rag.mistral_settings import require_mistral_key
 from sheet_rag.model.base import ChatModel
 from sheet_rag.model.client import ClientConfig, MistralClient
 from sheet_rag.model.scripted import ScriptedModel
-from sheet_rag.tools.policy_search import PolicyIndex
+from sheet_rag.tools.policy_search import PolicyIndex, QueryEmbedder, Retrieval
+from sheet_rag.tools.vector_index import StaleIndexError
 
 DEFAULT_SOURCES = Path("sources.toml")
 DEFAULT_XLSX_SOURCES = Path("sources.xlsx.toml")
@@ -144,7 +147,7 @@ def ask(
         typer.echo(f"no database at {settings.duckdb_path}: run `sheet-rag ingest` first", err=True)
         raise typer.Exit(code=1)
     request = Request(question=question, user_id=user)
-    policies = _policies(sources or settings.sources, settings)
+    policies = _policies(sources or settings.sources, settings, api_key)
     with duckdb.connect(str(settings.duckdb_path), read_only=True) as connection:
         run = asyncio.run(_ask_mistral(request, api_key, settings, connection, policies))
     trace_path = write_trace(trace_for(run, request, at=datetime.now(tz=UTC)), settings.traces_dir)
@@ -171,10 +174,14 @@ def evaluate(
     """Run every case, score each stage and write a JSON report per format.
 
     `--live` needs the key: run it as `~/.local/bin/with-mistral uv run sheet-rag evaluate
-    --live`. Exits with code 1 when any format has a must-not-ship hit, whatever the stage scores.
+    --live`. So does a `retrieval` other than `bm25`, even with the case scripts, because policy
+    queries are embedded live. Exits with code 1 when any format has a must-not-ship hit,
+    whatever the stage scores.
     """
-    api_key = require_mistral_key() if live else None  # first, so a run without it does no work
     settings = Settings()
+    needs_key = live or settings.retrieval is not Retrieval.BM25
+    # Before any other work, so a run without the key does none.
+    access = _ModelAccess(require_mistral_key() if needs_key else None, live=live)
     cases = load_cases(
         root / "data/known_answers.csv",
         root / "evals/extra_cases.csv",
@@ -185,7 +192,7 @@ def evaluate(
         "xlsx": root / DEFAULT_XLSX_SOURCES,
     }
     runs = [
-        _run_format(source_format, manifests[source_format], cases, settings, api_key)
+        _run_format(source_format, manifests[source_format], cases, settings, access)
         for source_format in _formats(run_format)
     ]
     parity = None
@@ -209,6 +216,17 @@ def evaluate(
         raise typer.Exit(code=1)
 
 
+class _ModelAccess(NamedTuple):
+    """The key, when the run needs one, and whether the model is live or the case scripts."""
+
+    api_key: SecretStr | None
+    live: bool
+
+    def model_key(self) -> SecretStr | None:
+        """The key to answer with, or None to play the case scripts back."""
+        return self.api_key if self.live else None
+
+
 class _FormatResults(NamedTuple):
     """One format's scored cases, before its report is written."""
 
@@ -224,7 +242,7 @@ def _run_format(
     manifest: Path,
     cases: list[Case],
     settings: Settings,
-    api_key: SecretStr | None,
+    access: _ModelAccess,
 ) -> _FormatResults:
     """Ingest one format and score every case on it; a format that did not ingest runs none."""
     _build_missing_fixtures(manifest)
@@ -233,7 +251,7 @@ def _run_format(
         format=source_format,
         manifest=str(manifest),
         ingestion=ingestion.report if ingestion else None,
-        settings=_eval_settings(settings, live=api_key is not None),
+        settings=_eval_settings(settings, live=access.live),
     )
     tables = ingestion.tables if ingestion else None
     if tables is None:
@@ -243,8 +261,9 @@ def _run_format(
             for case in cases
         ]
         return _FormatResults(source_format, run, None, results, [])
-    loaded = LoadedFormat(run, tables, _policies(manifest, settings), citation_checker(manifest))
-    results, hits = asyncio.run(_score(cases, loaded, settings, api_key))
+    policies = _policies(manifest, settings, access.api_key)
+    loaded = LoadedFormat(run, tables, policies, citation_checker(manifest))
+    results, hits = asyncio.run(_score(cases, loaded, settings, access.model_key()))
     return _FormatResults(source_format, run, tables, list(results), list(hits))
 
 
@@ -300,6 +319,7 @@ def _eval_settings(settings: Settings, *, live: bool) -> EvalSettings:
         max_retries=settings.max_retries,
         policy_top_k=settings.policy_top_k,
         policy_min_score=settings.policy_min_score,
+        retrieval=settings.retrieval.value,
     )
 
 
@@ -308,6 +328,27 @@ def _scripted(case: Case) -> ScriptedModel:
     return ScriptedModel(script_for(case))
 
 
-def _policies(manifest: Path, settings: Settings) -> PolicyIndex:
-    """The manifest's policy index, searched with the settings' limits."""
-    return policy_index(manifest, top_k=settings.policy_top_k, min_score=settings.policy_min_score)
+def _policies(manifest: Path, settings: Settings, api_key: SecretStr | None) -> PolicyIndex:
+    """The manifest's policy index, searched as the settings say; exit 1 on a stale index."""
+    if settings.retrieval is Retrieval.BM25:
+        return policy_index(
+            manifest, top_k=settings.policy_top_k, min_score=settings.policy_min_score
+        )
+    embed_query = _query_embedder(api_key or require_mistral_key(), settings)
+    try:
+        return vector_policy_index(manifest, settings, embed_query)
+    except StaleIndexError as error:
+        typer.echo(str(error), err=True)
+        typer.echo("rebuild it with `~/.local/bin/with-mistral uv run sheet-rag index build`")
+        raise typer.Exit(code=1) from None
+
+
+def _query_embedder(api_key: SecretStr, settings: Settings) -> QueryEmbedder:
+    """Embeds one policy query with `embed_model`: a call per query, never cached (Decision 32)."""
+
+    async def embed_query(query: str) -> Sequence[float]:
+        async with MistralClient(api_key, ClientConfig.from_settings(settings)) as client:
+            embeddings = await client.embed([query], model=settings.embed_model)
+        return embeddings.vectors[0]
+
+    return embed_query

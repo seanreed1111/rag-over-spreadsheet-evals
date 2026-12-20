@@ -267,3 +267,89 @@ def test_evaluate_live_without_a_key_stops_before_any_request(
     assert "~/.local/bin/with-mistral" in result.output
     assert mistral.requests == []
     assert list(tmp_path.iterdir()) == []
+
+
+class _Embeddings:
+    """A mock embeddings endpoint: the same 1024-dimension vector for every query, recorded."""
+
+    def __init__(self) -> None:
+        self.inputs: list[list[str]] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert request.url.path.endswith("/embeddings")
+        assert body["model"] == "mistral-embed"
+        self.inputs.append(body["input"])
+        vector = [1.0] + [0.0] * 1023
+        data = [{"object": "embedding", "index": 0, "embedding": vector}]
+        return httpx.Response(200, json={"model": "mistral-embed", "data": data})
+
+
+@pytest.fixture
+def embeddings(monkeypatch: pytest.MonkeyPatch) -> _Embeddings:
+    api = _Embeddings()
+    client = functools.partial(MistralClient, transport=httpx.MockTransport(api))
+    monkeypatch.setattr(cli, "MistralClient", client)
+    return api
+
+
+def test_the_default_run_records_bm25(pytestconfig: pytest.Config, tmp_path: Path) -> None:
+    _evaluate(pytestconfig.rootpath, tmp_path)
+    (path,) = tmp_path.glob("eval-*-csv.json")
+    settings = EvalReport.model_validate_json(path.read_text(encoding="utf-8")).run.settings
+    assert settings is not None
+    assert settings.retrieval == "bm25"
+
+
+def test_a_hybrid_scripted_run_embeds_each_policy_query_and_records_it(
+    pytestconfig: pytest.Config,
+    tmp_path: Path,
+    embeddings: _Embeddings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MISTRAL_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("SHEET_RAG_RETRIEVAL", "hybrid")
+    # No committed vector is this close to the mock vector, so hybrid adds nothing to BM25 and
+    # the scores stay as they are: this test is about the wiring, not the ranking (Step 74).
+    monkeypatch.setenv("SHEET_RAG_VECTOR_MIN_SIMILARITY", "0.99")
+    output = _evaluate(pytestconfig.rootpath, tmp_path)
+    assert _counts(output) == CSV_COUNTS
+    (path,) = tmp_path.glob("eval-*-csv.json")
+    report = EvalReport.model_validate_json(path.read_text(encoding="utf-8"))
+    assert report.run.settings is not None
+    assert report.run.settings.retrieval == "hybrid"
+    assert not report.run.settings.live  # the case scripts answered; only queries were embedded
+    policy_cases = [case.case_id for case in report.cases if case.tool == "search_policy"]
+    assert policy_cases  # KA-5 and X-5 search the policies
+    assert len(embeddings.inputs) == len(policy_cases)  # one call per query, nothing cached
+    assert all(len(texts) == 1 for texts in embeddings.inputs)
+
+
+def test_a_hybrid_run_without_a_key_stops_before_any_work(
+    pytestconfig: pytest.Config,
+    tmp_path: Path,
+    embeddings: _Embeddings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
+    monkeypatch.setenv("SHEET_RAG_RETRIEVAL", "hybrid")
+    args = ["evaluate", "--root", str(pytestconfig.rootpath), "--reports-dir", str(tmp_path)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 1
+    assert "~/.local/bin/with-mistral" in result.output
+    assert embeddings.inputs == []
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.usefixtures("embeddings")
+def test_a_missing_vector_index_stops_the_run(
+    pytestconfig: pytest.Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MISTRAL_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("SHEET_RAG_RETRIEVAL", "vector")
+    monkeypatch.setenv("SHEET_RAG_VECTOR_INDEX_DIR", "no-such-folder")
+    args = ["evaluate", "--root", str(pytestconfig.rootpath), "--reports-dir", str(tmp_path)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 1
+    assert "no saved index; build it" in result.output
+    assert "sheet-rag index build" in result.output

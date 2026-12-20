@@ -12,6 +12,7 @@ from pydantic import Field, HttpUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from sheet_rag.harness.run import RunLimits
+from sheet_rag.tools.policy_search import Retrieval
 
 
 class Settings(BaseSettings):
@@ -36,6 +37,8 @@ class Settings(BaseSettings):
     policy_top_k: Annotated[int, Field(ge=1)] = 3
     policy_min_score: float = 0.5
 
+    retrieval: Retrieval = Retrieval.BM25  # bm25, vector or hybrid: all kept (Decision 33)
+    vector_min_similarity: float = 0.0  # untuned: no eval chooses it (Decision 33)
     embed_model: Annotated[str, Field(min_length=1)] = "mistral-embed"  # Step 70
     vector_index_dir: Path = Path("indexes/policies")  # committed, unlike artifacts/ (Decision 32)
 

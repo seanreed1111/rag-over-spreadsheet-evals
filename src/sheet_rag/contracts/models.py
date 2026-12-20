@@ -437,6 +437,7 @@ class EvalSettings(Frozen):
     max_retries: Annotated[int, Field(ge=0)]
     policy_top_k: Annotated[int, Field(ge=1)]
     policy_min_score: float
+    retrieval: Literal["bm25", "vector", "hybrid"] = "bm25"  # reports before Step 76 used BM25
 
 
 class FormatRun(Frozen):

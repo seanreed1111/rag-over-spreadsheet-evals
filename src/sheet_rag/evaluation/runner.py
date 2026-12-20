@@ -16,7 +16,15 @@ from uuid import uuid4
 
 import duckdb
 
-from sheet_rag.contracts.models import Case, CaseResult, FormatRun, Request, RunRecord
+from sheet_rag.config import Settings
+from sheet_rag.contracts.models import (
+    Case,
+    CaseResult,
+    FormatRun,
+    PolicyChunk,
+    Request,
+    RunRecord,
+)
 from sheet_rag.evaluation.citations import CitationChecker, table_map
 from sheet_rag.evaluation.must_not_ship import must_not_ship
 from sheet_rag.evaluation.scoring import score_case
@@ -26,8 +34,9 @@ from sheet_rag.ingest.validate import ValidatedTables
 from sheet_rag.model.base import ChatModel
 from sheet_rag.sources.manifest import load_manifest
 from sheet_rag.sources.policy_loader import load_policies
-from sheet_rag.tools.policy_search import PolicyIndex
+from sheet_rag.tools.policy_search import PolicyIndex, QueryEmbedder, VectorSearch
 from sheet_rag.tools.registry import source_exists
+from sheet_rag.tools.vector_index import PolicyVectorIndex
 
 ModelFor = Callable[[Case], ChatModel]
 
@@ -84,10 +93,37 @@ async def _run_case(
 
 
 def policy_index(manifest_path: Path, *, top_k: int, min_score: float) -> PolicyIndex:
-    """The policy documents the manifest names, indexed for search."""
+    """The policy documents the manifest names, indexed for BM25 search."""
+    return PolicyIndex(_policy_chunks(manifest_path), top_k=top_k, min_score=min_score)
+
+
+def vector_policy_index(
+    manifest_path: Path, settings: Settings, embed_query: QueryEmbedder
+) -> PolicyIndex:
+    """The manifest's policies with the committed vector index, searched as `retrieval` says.
+
+    The index is read from `indexes/policies/<model>/` beside the manifest. A stale or missing
+    one raises `StaleIndexError`, so a run never searches vectors for other sentences.
+    """
+    chunks = _policy_chunks(manifest_path)
+    folder = manifest_path.parent / settings.vector_index_folder()
+    vectors = VectorSearch(
+        PolicyVectorIndex.load(folder, chunks, settings.embed_model),
+        embed_query,
+        min_similarity=settings.vector_min_similarity,
+    )
+    return PolicyIndex(
+        chunks,
+        top_k=settings.policy_top_k,
+        min_score=settings.policy_min_score,
+        retrieval=settings.retrieval,
+        vectors=vectors,
+    )
+
+
+def _policy_chunks(manifest_path: Path) -> list[PolicyChunk]:
     manifest = load_manifest(manifest_path)
-    documents = load_policies(manifest_path.parent, manifest.policies.dir)
-    return PolicyIndex(documents, top_k=top_k, min_score=min_score)
+    return load_policies(manifest_path.parent, manifest.policies.dir)
 
 
 def citation_checker(manifest_path: Path) -> CitationChecker:

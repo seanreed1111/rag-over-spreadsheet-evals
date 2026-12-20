@@ -94,7 +94,7 @@ or dropping tests.
 - [Step 73: Commit the built index](#step-73-commit-the-built-index) (done)
 - [Step 74: Vector and hybrid ranking in the policy index](#step-74-vector-and-hybrid-ranking-in-the-policy-index) (done)
 - [Step 75: Async tool dispatch](#step-75-async-tool-dispatch) (done)
-- [Step 76: The `retrieval` setting, wired in and recorded](#step-76-the-retrieval-setting-wired-in-and-recorded) (not-started)
+- [Step 76: The `retrieval` setting, wired in and recorded](#step-76-the-retrieval-setting-wired-in-and-recorded) (done)
 - [Step 77: Retrieval in `sheet-rag report`, and a demonstration run](#step-77-retrieval-in-sheet-rag-report-and-a-demonstration-run) (not-started)
 - [Step 78: Keep or drop vector search](#step-78-keep-or-drop-vector-search) (not-started)
 - [Step 79: The LLM judge](#step-79-the-llm-judge) (not-started)
@@ -1909,7 +1909,7 @@ gate must pass.
 
 ## Step 76: The `retrieval` setting, wired in and recorded
 
-**Status:** not-started
+**Status:** done
 
 Settings gain `retrieval` (default `bm25`) and `vector_min_similarity` (default 0.0, untuned:
 Decision 33 means no eval tunes it). `evaluation/runner.py` gains `vector_policy_index`, which
@@ -1923,6 +1923,8 @@ is a key. `EvalSettings` records `retrieval` (old reports read as `bm25`).
 
 Files (5): `config.py`, `contracts/models.py`, `evaluation/runner.py`, `cli.py` and
 `tests/test_cli.py`. Size: about 160 lines.
+
+As built: `Settings` gains `retrieval` (the `Retrieval` enum) and `vector_min_similarity`. `EvalSettings.retrieval` is a literal defaulting to `bm25`, so the contracts do not import the tools and old reports still read. `runner.vector_policy_index(manifest, settings, embed_query)` loads the committed index beside the manifest; `policy_index` is unchanged. In `cli.py`, `_ModelAccess(api_key, live)` keeps the key apart from the live flag: `evaluate` asks for the key when it is live or the retrieval is not `bm25`, and `model_key()` gives the key only to a live model. `_policies` picks the index, builds `_query_embedder` (one client and one `embed` call per query) and turns a `StaleIndexError` into exit 1 with the rebuild command. Four new CLI tests: the default run records `bm25`; a scripted `hybrid` run on a mock transport embeds once per policy case (KA-5, X-5), records `hybrid` with `live` false, and keeps the CSV counts (the floor is set to 0.99 so the mock vector adds nothing); `hybrid` without the key stops before any work; a missing index exits 1.
 
 The step is done when a test with the client on a mock transport runs the scripted eval with
 `hybrid`, embeds each policy query, and records `hybrid` in the report; a run with `hybrid` and
