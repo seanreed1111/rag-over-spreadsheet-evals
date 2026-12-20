@@ -57,7 +57,7 @@ or dropping tests.
 - [Step 36: The `ask` command](#step-36-the-ask-command) (done)
 - [Step 37: KA-6's fault in a live run](#step-37-ka-6s-fault-in-a-live-run) (done)
 - [Step 38: The eval runner, out of the CLI](#step-38-the-eval-runner-out-of-the-cli) (done)
-- [Step 39: `evaluate --live`](#step-39-evaluate---live) (not-started)
+- [Step 39: `evaluate --live`](#step-39-evaluate---live) (done)
 - [Step 40: Live tests and the first real eval report](#step-40-live-tests-and-the-first-real-eval-report) (not-started)
 <!-- toc:end -->
 
@@ -1076,7 +1076,7 @@ existing CLI tests passing unchanged, with the CSV eval still 11/11. The gate mu
 
 ## Step 39: `evaluate --live`
 
-**Status:** not-started
+**Status:** done
 
 `sheet-rag evaluate --live` runs the eleven cases with `MistralClient` (KA-6 through
 `with_fault`) instead of the per-case scripts, through the same scoring and must-not-ship
@@ -1088,6 +1088,8 @@ no key is needed, so the scripted eval never needs the wrapper.
 
 Files (4): `contracts/models.py`, `evaluation/report.py`, `cli.py` and `tests/test_cli.py`. Size:
 about 130 lines.
+
+As built: the budgets and retrieval settings went onto `FormatRun` as `settings: EvalSettings`, next to the format and manifest, because section 15.7 lists them together; that kept `build_report`'s arguments as they were. The report's `model` is now taken from the answers (`answering_model`), so it is the id the API returned, `scripted` for the scripted eval, and several ids joined if a run ever mixed them. `requested_model` records the configured id for live runs. `--live` opens one `MistralClient` for all the cases and gives KA-6 `with_fault`. A fifth file, `evaluation/tests/test_report.py`, tests `answering_model`. `cli.py` is 305 lines.
 
 The step is done when a test with a MockTransport client shows `--live` writing a report with the
 returned model id, the budgets and the retrieval settings, `--live` without a key exiting with

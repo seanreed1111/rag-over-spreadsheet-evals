@@ -31,11 +31,18 @@ def build_report(
         },
         dataset_hash=dataset_hash(dataset_dirs),
         run=run,
-        model=None,
+        model=answering_model(results),
         stage_counts=count_stages(results),
         cases=list(results),
         must_not_ship=list(must_not_ship),
     )
+
+
+def answering_model(results: Sequence[CaseResult]) -> str | None:
+    """The model id the answers name; several are joined, and None when no answer names one."""
+    named = (result.answer.model for result in results)
+    models = sorted({model for model in named if model is not None})
+    return ", ".join(models) if models else None
 
 
 def write_report(report: EvalReport, reports_dir: Path) -> Path:

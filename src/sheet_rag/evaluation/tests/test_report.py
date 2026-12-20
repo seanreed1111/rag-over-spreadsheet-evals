@@ -2,9 +2,10 @@
 
 from pathlib import Path
 
-from sheet_rag.contracts.models import EvalReport, FormatRun, RunRecord
+from sheet_rag.contracts.models import CaseResult, EvalReport, FormatRun, RunRecord
 from sheet_rag.evaluation.citations import CitationChecker
 from sheet_rag.evaluation.report import (
+    answering_model,
     build_report,
     dataset_hash,
     git_commit,
@@ -81,3 +82,15 @@ def test_report_keeps_citations_with_locations_and_quotes(tmp_path: Path) -> Non
     assert citation.quote in citation.model_dump_json()
     report = _report(tmp_path)
     assert report.cases[0].answer.citations == []
+
+
+def _named(result: CaseResult, model: str | None) -> CaseResult:
+    return result.model_copy(update={"answer": result.answer.model_copy(update={"model": model})})
+
+
+def test_the_report_names_the_answering_model(tmp_path: Path) -> None:
+    [result] = _report(tmp_path).cases
+    assert answering_model([result]) is None
+    assert answering_model([_named(result, "mistral-medium-2604"), result]) == "mistral-medium-2604"
+    both = [_named(result, "mistral-medium-2604"), _named(result, "mistral-large-4")]
+    assert answering_model(both) == "mistral-large-4, mistral-medium-2604"

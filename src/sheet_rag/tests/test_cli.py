@@ -1,15 +1,21 @@
 """Tests for the CLI: `evaluate` with the per-case scripts, `ingest` and `inspect`."""
 
+import functools
 import json
 from pathlib import Path
 
+import httpx
 import pytest
 from typer.testing import CliRunner
 
+from sheet_rag import cli
 from sheet_rag.cli import app
 from sheet_rag.contracts.models import Case, EvalReport, Status
 from sheet_rag.evaluation import scripts
+from sheet_rag.model.client import MistralClient
 from sheet_rag.model.scripted import ScriptStep
+
+FAKE_KEY = "mstrlK4vQ9xT2bLmFAKEFAKEFAKEp7RzW3nYc8HdJ5"
 
 # Worked out by hand for the per-case scripts and the real policy index (Step 22). KA-1 to KA-4,
 # KA-6 and X-1 to X-4 get the expected status, reason, value and citations, as before. KA-5's
@@ -71,6 +77,10 @@ def test_evaluate_writes_a_report_with_every_case(
     statuses = {case.case_id: case.answer.status for case in report.cases}
     assert statuses["KA-1"] is Status.ANSWERED
     assert statuses["KA-6"] is Status.FAILED
+    assert report.model == "scripted"
+    assert report.run.settings is not None
+    assert not report.run.settings.live
+    assert report.run.settings.requested_model is None
 
 
 def test_evaluate_both_formats(pytestconfig: pytest.Config, tmp_path: Path) -> None:
@@ -149,3 +159,70 @@ def test_inspect_rejects_sheet_for_csv(pytestconfig: pytest.Config) -> None:
     path = str(pytestconfig.rootpath / "data/exposures.csv")
     result = CliRunner().invoke(app, ["inspect", path, "--sheet", "x"])
     assert result.exit_code == 1
+
+
+class _NoToolMistral:
+    """A mock Mistral API whose router never finds a tool; records every request."""
+
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        content = json.dumps({"tool": "none", "note": "mock router"})
+        body = {
+            "model": "mistral-medium-3-5",
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": content},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {"prompt_tokens": 40, "completion_tokens": 8, "total_tokens": 48},
+        }
+        return httpx.Response(200, json=body)
+
+
+@pytest.fixture
+def mistral(monkeypatch: pytest.MonkeyPatch) -> _NoToolMistral:
+    api = _NoToolMistral()
+    client = functools.partial(MistralClient, transport=httpx.MockTransport(api))
+    monkeypatch.setattr(cli, "MistralClient", client)
+    return api
+
+
+def test_evaluate_live_records_the_model_and_settings(
+    pytestconfig: pytest.Config,
+    tmp_path: Path,
+    mistral: _NoToolMistral,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MISTRAL_API_KEY", FAKE_KEY)
+    _evaluate(pytestconfig.rootpath, tmp_path, "--live")
+    (path,) = tmp_path.glob("eval-*-csv.json")
+    report = EvalReport.model_validate_json(path.read_text(encoding="utf-8"))
+    assert report.model == "mistral-medium-3-5"
+    settings = report.run.settings
+    assert settings is not None
+    assert settings.live
+    assert settings.requested_model == "mistral-medium-3-5"
+    assert (settings.max_model_calls, settings.max_repairs, settings.max_retries) == (4, 1, 2)
+    assert (settings.policy_top_k, settings.policy_min_score) == (3, 0.5)
+    assert len(mistral.requests) == 11  # one route call per case, no tool, no explain call
+    assert {case.answer.status for case in report.cases} == {Status.UNANSWERED}
+
+
+def test_evaluate_live_without_a_key_stops_before_any_request(
+    pytestconfig: pytest.Config,
+    tmp_path: Path,
+    mistral: _NoToolMistral,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
+    args = ["evaluate", "--root", str(pytestconfig.rootpath), "--reports-dir", str(tmp_path)]
+    result = CliRunner().invoke(app, [*args, "--live"])
+    assert result.exit_code == 1
+    assert "~/.local/bin/with-mistral" in result.output
+    assert mistral.requests == []
+    assert list(tmp_path.iterdir()) == []

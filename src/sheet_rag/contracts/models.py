@@ -425,12 +425,27 @@ class IngestionReport(Frozen):
         return not self.errors
 
 
+class EvalSettings(Frozen):
+    """The settings one eval run used (§15.7): the model asked for, the budgets, retrieval."""
+
+    live: bool  # False: the per-case scripts stood in for the model
+    requested_model: str | None  # the configured model id; None for the scripted eval
+    max_model_calls: Annotated[int, Field(ge=1)]
+    max_repairs: Annotated[int, Field(ge=0)]
+    run_timeout_s: Annotated[float, Field(gt=0)]
+    request_timeout_s: Annotated[float, Field(gt=0)]
+    max_retries: Annotated[int, Field(ge=0)]
+    policy_top_k: Annotated[int, Field(ge=1)]
+    policy_min_score: float
+
+
 class FormatRun(Frozen):
-    """The sources one eval run used: format, manifest and ingestion outcome."""
+    """What one eval run used: format, manifest, ingestion outcome and settings."""
 
     format: SourceFormat
     manifest: str | None = None
     ingestion: IngestionReport | None = None  # None: nothing was ingested
+    settings: EvalSettings | None = None
 
     @property
     def parse_ok(self) -> bool:
@@ -447,7 +462,7 @@ class EvalReport(Frozen):
     dependency_versions: dict[str, str]
     dataset_hash: str
     run: FormatRun
-    model: str | None
+    model: str | None  # the model id(s) the answers name, as returned by the API
     stage_counts: list[StageCount]
     cases: list[CaseResult]
     must_not_ship: list[str] = Field(default_factory=list)

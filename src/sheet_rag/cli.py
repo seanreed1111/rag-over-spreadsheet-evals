@@ -17,6 +17,8 @@ from pydantic import SecretStr
 from sheet_rag.config import Settings
 from sheet_rag.contracts.models import (
     Case,
+    CaseResult,
+    EvalSettings,
     FormatRun,
     Request,
     RunRecord,
@@ -24,6 +26,7 @@ from sheet_rag.contracts.models import (
 )
 from sheet_rag.evaluation.cases import load_cases
 from sheet_rag.evaluation.citations import verify_location
+from sheet_rag.evaluation.faults import with_fault
 from sheet_rag.evaluation.report import build_report, summarize, write_report
 from sheet_rag.evaluation.runner import (
     LoadedFormat,
@@ -39,6 +42,7 @@ from sheet_rag.ingest.pipeline import ingest as run_ingestion
 from sheet_rag.ingest.report import summarize_ingestion, write_ingestion_report
 from sheet_rag.ingest.store import IngestionRunRow, log_failed_run, store_tables
 from sheet_rag.mistral_settings import require_mistral_key
+from sheet_rag.model.base import ChatModel
 from sheet_rag.model.client import ClientConfig, MistralClient
 from sheet_rag.model.scripted import ScriptedModel
 from sheet_rag.sources.csv_loader import CsvFile, read_csv
@@ -173,11 +177,17 @@ def evaluate(
         Path, typer.Option(help="Project folder holding data/, evals/ and the manifests.")
     ] = Path(),
     reports_dir: Annotated[Path, typer.Option(help="Where reports are written.")] = DEFAULT_REPORTS,
+    *,
+    live: Annotated[
+        bool, typer.Option("--live", help="Answer with the Mistral model, not the case scripts.")
+    ] = False,
 ) -> None:
     """Run every case, score each stage and write a JSON report per format.
 
-    Exits with code 1 when any format has a must-not-ship hit, whatever the stage scores.
+    `--live` needs the key: run it as `~/.local/bin/with-mistral uv run sheet-rag evaluate
+    --live`. Exits with code 1 when any format has a must-not-ship hit, whatever the stage scores.
     """
+    api_key = require_mistral_key() if live else None  # first, so a run without it does no work
     settings = Settings()
     cases = load_cases(
         root / "data/known_answers.csv",
@@ -196,14 +206,14 @@ def evaluate(
             format=source_format,
             manifest=str(manifest),
             ingestion=ingestion.report if ingestion else None,
+            settings=_eval_settings(settings, live=live),
         )
         tables = ingestion.tables if ingestion else None
         if tables is not None:
             loaded = LoadedFormat(
                 run, tables, _policies(manifest, settings), citation_checker(manifest)
             )
-            scored = run_and_score(cases, loaded, model_for=_scripted, limits=settings.run_limits())
-            results, hits = asyncio.run(scored)
+            results, hits = asyncio.run(_score(cases, loaded, settings, api_key))
         else:
             # A format that was not run shipped no answers, so it has nothing to check.
             results = [
@@ -253,6 +263,36 @@ async def _ask_mistral(
             limits=settings.run_limits(),
         )
         return await run
+
+
+async def _score(
+    cases: list[Case], loaded: LoadedFormat, settings: Settings, api_key: SecretStr | None
+) -> tuple[list[CaseResult], list[str]]:
+    """Run and score the cases: with the case scripts, or with Mistral when there is a key."""
+    limits = settings.run_limits()
+    if api_key is None:
+        return await run_and_score(cases, loaded, model_for=_scripted, limits=limits)
+    async with MistralClient(api_key, ClientConfig.from_settings(settings)) as client:
+
+        def live_model(case: Case) -> ChatModel:
+            return with_fault(client, case.fault, case_id=case.case_id)
+
+        return await run_and_score(cases, loaded, model_for=live_model, limits=limits)
+
+
+def _eval_settings(settings: Settings, *, live: bool) -> EvalSettings:
+    """What the report records of the settings (§15.7)."""
+    return EvalSettings(
+        live=live,
+        requested_model=settings.model if live else None,
+        max_model_calls=settings.max_model_calls,
+        max_repairs=settings.max_repairs,
+        run_timeout_s=settings.run_timeout_s,
+        request_timeout_s=settings.request_timeout_s,
+        max_retries=settings.max_retries,
+        policy_top_k=settings.policy_top_k,
+        policy_min_score=settings.policy_min_score,
+    )
 
 
 def _scripted(case: Case) -> ScriptedModel:
