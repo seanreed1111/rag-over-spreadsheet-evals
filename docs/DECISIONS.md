@@ -31,6 +31,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 20: The line range of a sentence that shares a line with another](#decision-20-the-line-range-of-a-sentence-that-shares-a-line-with-another) (resolved)
 - [Decision 21: How KA-5's policy citations map to its expected location](#decision-21-how-ka-5s-policy-citations-map-to-its-expected-location) (resolved)
 - [Decision 22: Whether answer validation shares the eval's number checker](#decision-22-whether-answer-validation-shares-the-evals-number-checker) (resolved)
+- [Decision 23: How the project gets the Mistral key](#decision-23-how-the-project-gets-the-mistral-key) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -451,3 +452,26 @@ the eval must not trust the code it grades, the same reason the citation verifie
 without the project's loaders (section 13.2). If both called one module, a bug in it would let a
 bad explanation through the run and past the eval together. The cost is two small parsers of the
 same number formats, and each has its own tests.
+
+## Decision 23: How the project gets the Mistral key
+
+**Status:** resolved
+
+2026-12-20, while planning lesson 5. Section 18 of the architecture reads `MISTRAL_API_KEY`
+inside the one `Settings` class with `env_file=".env"`, and ships a `.env.example` with an empty
+key line. The user keeps API keys out of every shell on purpose: a wrapper,
+`~/.local/bin/with-mistral`, sets the key for one command only, as described in
+`agent-setup/skills/running-commands-with-the-mistral-api-key`. That setup only works if the
+code reads the key from the environment and nowhere else, because a `.env` fallback would let a
+command run without the wrapper.
+
+**Resolution:** Follow the wrapper setup, for this project only, as the user asked on
+2026-12-20. The key gets its own module, `mistral_settings.py`, adapted from the skill:
+`require_mistral_key()` reads only the environment and exits with a message naming
+`with-mistral` when the key is missing. `config.py` keeps the other settings under the
+`SHEET_RAG_` prefix with no `.env` file, and `.env.example` is removed. Every command that needs
+the model (`ask`, `evaluate --live`, `pytest -m live`) runs behind
+`~/.local/bin/with-mistral`, and the README lists each one with that prefix. The architecture
+document stays as written (Decision 6); this entry records the departure. Only the Mistral key
+is needed: nothing in the design calls OpenAI, and even lesson 8's optional judge and embeddings
+use Mistral.

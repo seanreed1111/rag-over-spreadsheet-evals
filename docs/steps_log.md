@@ -47,7 +47,7 @@ or dropping tests.
 - [Step 26: The run loop takes the policy index explicitly](#step-26-the-run-loop-takes-the-policy-index-explicitly) (not-started)
 - [Step 27: Remove `NO_POLICIES`](#step-27-remove-no_policies) (not-started)
 - [Step 28: Verify the Mistral API before coding](#step-28-verify-the-mistral-api-before-coding) (not-started)
-- [Step 29: Settings](#step-29-settings) (not-started)
+- [Step 29: Settings and the Mistral key](#step-29-settings-and-the-mistral-key) (not-started)
 - [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (not-started)
 - [Step 31: The retry policy](#step-31-the-retry-policy) (not-started)
 - [Step 32: The Mistral client](#step-32-the-mistral-client) (not-started)
@@ -843,24 +843,33 @@ about 80 lines.
 The step is done when each of the four questions has an answer with its source, or is marked as
 not documented with what the client will do instead.
 
-## Step 29: Settings
+## Step 29: Settings and the Mistral key
 
 **Status:** not-started
 
-This step adds `config.py` with the one `Settings(BaseSettings)` class of section 18:
-`MISTRAL_API_KEY` read exactly as named into a `SecretStr`, everything else under the
-`SHEET_RAG_` prefix (model, base URL, paths, the section 12.2 budgets, and the policy `top_k` and
-threshold), and `.env` read if present. `Settings.require_api_key()` gives the key or raises an
-error that says to set `MISTRAL_API_KEY`, so a run that needs the model fails at startup before
-any request. `Settings.run_limits()` builds the run's `RunLimits`, so the budgets have one source.
-Scripted runs and evals never ask for the key.
+This step adds the project's configuration in two modules, following the `with-mistral` wrapper
+setup in `agent-setup/skills/running-commands-with-the-mistral-api-key` rather than section 18's
+single class
+([Decision 23](DECISIONS.md#decision-23-how-the-project-gets-the-mistral-key)).
+`mistral_settings.py` is the skill's `settings.py`, adapted: `MistralSecrets` reads
+`MISTRAL_API_KEY` from the environment only, never a `.env` file or a key file, into a
+`SecretStr`, and `require_mistral_key()` returns it or exits with code 1 and a message that says
+to rerun the same command as `~/.local/bin/with-mistral uv run sheet-rag ...`. `config.py` holds
+everything else in one `Settings(BaseSettings)` under the `SHEET_RAG_` prefix (model, base URL,
+paths, the section 12.2 budgets, and the policy `top_k` and threshold), also with no `.env`
+file, and `Settings.run_limits()` builds the run's `RunLimits`, so the budgets have one source.
+Scripted runs and evals never ask for the key. `.env.example` is removed, because the project no
+longer reads a `.env` file and an example with an empty key line invites making one; the
+`SHEET_RAG_` overrides are listed in the README instead.
 
-Files (2): `config.py` and `tests/test_config.py`. Size: about 140 lines.
+Files (5): `config.py`, `mistral_settings.py`, `tests/test_config.py`,
+`tests/test_mistral_settings.py` and `.env.example` (removed). Size: about 200 lines.
 
-The step is done when tests show the defaults, the overrides through `SHEET_RAG_*` and
-`MISTRAL_API_KEY` (a fake key containing `FAKEFAKEFAKE`, set with `monkeypatch.setenv`), that the
-key's value never appears in the settings' `repr` or in the missing-key error, and that
-`run_limits()` matches the settings. The gate must pass.
+The step is done when tests show the defaults and the `SHEET_RAG_*` overrides; that a fake key
+containing `FAKEFAKEFAKE`, set with `monkeypatch.setenv`, is returned as a `SecretStr` that prints
+as `**********`; that a missing, empty or blank key exits with the message naming
+`with-mistral`; that a `.env` file holding a key is ignored; and that `run_limits()` matches the
+settings. The gate must pass.
 
 ## Step 30: Prompts, with delimited evidence
 
@@ -965,18 +974,21 @@ run, and raw outputs written only when asked. The gate must pass.
 **Status:** not-started
 
 `sheet-rag ask "QUESTION" --user sean` answers one question with the real model and prints the
-full `Answer` as JSON, citations included (section 17). It reads `Settings`, fails at startup
-with the missing-key message when there is no key, opens the ingested database read-only, builds
+full `Answer` as JSON, citations included (section 17). It calls `require_mistral_key()` before
+anything else, so a run without the wrapper stops with the missing-key message before reading a
+file, then reads `Settings`, opens the ingested database read-only, builds
 the policy index from the manifest, runs the question with `MistralClient`, writes the trace, and
 with `--record` writes the raw outputs too. If `cli.py` passes about 350 lines with this command,
 the step first moves the eval commands' helpers out to `evaluation/runner.py`, as its own
 commit, rather than growing the module.
 
-Files (3, or 5 with the split): `cli.py`, `tests/test_cli_ask.py`, and `.env.example` if the
-settings added a variable. Size: about 150 lines.
+It runs as `~/.local/bin/with-mistral uv run sheet-rag ask ...`, and the README says so.
+
+Files (3, or 5 with the split): `cli.py`, `tests/test_cli_ask.py` and `README.md`. Size: about
+150 lines.
 
 The step is done when tests, with `MistralClient` given a MockTransport, show KA-1 printed with
-its value and both citations, a missing key failing before any request with exit code 2, a
+its value and both citations, a missing key exiting with code 1 and the `with-mistral` message before any request, a
 missing database naming `sheet-rag ingest`, and a trace line written. The gate must pass.
 
 ## Step 36: `evaluate --live`
@@ -986,13 +998,15 @@ missing database naming `sheet-rag ingest`, and a trace line written. The gate m
 `sheet-rag evaluate --live` runs the eleven cases with `MistralClient` instead of the per-case
 scripts, through the same scoring and must-not-ship checks. The report records the exact model
 id the API returned, the budgets and the retrieval settings (section 15.7), so a live report can
-be compared run to run. Without `--live` nothing changes and no key is needed.
+be compared run to run. `--live` calls `require_mistral_key()` first and runs as
+`~/.local/bin/with-mistral uv run sheet-rag evaluate --live`. Without `--live` nothing changes
+and no key is needed, so the scripted eval never needs the wrapper.
 
 Files (3): `cli.py`, `evaluation/report.py` and `tests/test_cli.py`. Size: about 120 lines.
 
 The step is done when a test with a MockTransport client shows `--live` writing a report with the
-returned model id, the budgets and the retrieval settings, `--live` without a key failing before
-any request, and the scripted eval's counts unchanged. The gate must pass.
+returned model id, the budgets and the retrieval settings, `--live` without a key exiting with the
+`with-mistral` message before any request, and the scripted eval's counts unchanged. The gate must pass.
 
 ## Step 37: Live tests and the first real eval report
 
@@ -1000,14 +1014,15 @@ any request, and the scripted eval's counts unchanged. The gate must pass.
 
 This step adds `harness/tests/test_live.py`, marked `live` and skipped when `MISTRAL_API_KEY` is
 unset: each of the eleven cases runs against the real `mistral-medium-3-5` on the CSV sources and
-is checked against its expectation with the same scorer as the eval. It then runs `pytest -m live`
-and `evaluate --live --format csv` once each, with the user's agreement first because the runs
+is checked against its expectation with the same scorer as the eval. It then runs
+`~/.local/bin/with-mistral uv run pytest -m live` and
+`~/.local/bin/with-mistral uv run sheet-rag evaluate --live --format csv` once each, with the user's agreement first because the runs
 spend tokens, and records the first real report's stage counts, model id and any failure in the
 README and the steps log. Cases the real model fails become steps of their own (most likely
 prompt changes in Step 30's module), each re-run and recorded, not quietly tuned away.
 
 Files (2): `harness/tests/test_live.py` and `README.md`. Size: about 120 lines.
 
-The step is done when `uv run pytest` skips the live tests without a key, `pytest -m live` has
-run once with the key, and the first real eval report is written and its stage counts are in the
+The step is done when `uv run pytest` skips the live tests without a key, the live tests have run once through
+the wrapper, and the first real eval report is written and its stage counts are in the
 README with the exact model id. That meets lesson 5's exit check, with XLSX left for lesson 6.
