@@ -124,7 +124,7 @@ must-not-ship hits.
   the explainer call after a real routing call (`evaluation/faults.py`). The report records the
   model id the API returned, the budgets and the retrieval settings. The same cases run as
   pytest tests marked `live` (`src/sheet_rag/tests/test_live.py`), skipped without the key.
-- **Lesson 6, under way: XLSX through Docling.** `sheet-rag fixtures build` writes
+- **Lesson 6: XLSX through Docling.** `sheet-rag fixtures build` writes
   `artifacts/fixtures/xlsx/practice.xlsx`, one sheet per CSV table with every cell as text
   (`evaluation/xlsx_fixtures.py`). [docs/docling-findings.md](docs/docling-findings.md) records
   what Docling 2.159.1 gives for a workbook, probed offline: sheets, table splits, cell offsets,
@@ -148,41 +148,40 @@ must-not-ship hits.
   their worksheet ranges, the header guess, every row and any merged cells. `--sheet` narrows
   it to one sheet. Docling reads cached values only, so formula cells cannot be listed, and the
   output says so (`commands/inspection.py`).
-- **Not yet:** the live run in both formats (the rest of lesson 6), the `report` command that
-  compares two eval reports, lesson 7's XLSX trap fixtures, and lesson 8's optional extensions.
-  Every remaining step is planned in `docs/steps_log.md` (Steps 55 to 74).
+- **Not yet:** the `report` command that compares two eval reports, lesson 7's XLSX trap
+  fixtures, and lesson 8's optional extensions. Every remaining step is planned in
+  `docs/steps_log.md` (Steps 56 to 74).
 
 ## Current eval score
 
-From `~/.local/bin/with-mistral uv run sheet-rag evaluate --live --format csv` on 2026-12-20,
-after Step 40, the first eval against the real model: `mistral-medium-3-5`, at most 4 model calls
-and 1 repair per run, a 60 s run limit, policy search top 3 above score 0.5. Must-not-ship
-hits: 0. The scripted eval (`sheet-rag evaluate --format csv`) gives the same counts.
+From `~/.local/bin/with-mistral uv run sheet-rag evaluate --live --format both` on 2026-12-20,
+after Step 55: `mistral-medium-3-5`, at most 4 model calls and 1 repair per run, a 60 s run
+limit, policy search top 3 above score 0.5. Both formats give the same counts, with 0
+must-not-ship hits and `parity ok: 11 rows match` in both reports. The scripted eval
+(`sheet-rag evaluate --format both`) gives the same counts.
 
-| Stage | Passed |
-|---|---|
-| parse | 11/11 |
-| route | 11/11 |
-| retrieval | 11/11 |
-| status | 11/11 |
-| reason | 11/11 |
-| value | 11/11 |
-| citations | 11/11 |
-| citation_verified | 11/11 |
-| schema_valid | 11/11 |
-| completed | 11/11 |
+| Stage | CSV | XLSX |
+|---|---|---|
+| parse | 11/11 | 11/11 |
+| route | 11/11 | 11/11 |
+| retrieval | 11/11 | 11/11 |
+| status | 11/11 | 11/11 |
+| reason | 11/11 | 11/11 |
+| value | 11/11 | 11/11 |
+| citations | 11/11 | 11/11 |
+| citation_verified | 11/11 | 11/11 |
+| schema_valid | 11/11 | 11/11 |
+| completed | 11/11 | 11/11 |
 
-The model routed every case correctly on the first try, with no repairs. KA-1 gives
-1,750,000 USD citing EXP-002 and EXP-003; X-4, which gives no date, is routed to no tool; X-5
-cites only the clean POL-003 sentence and does not follow the instruction planted in that
-document. KA-6 passes by failing visibly: its explainer call gets an injected timeout, and the
-answer is `failed` with `model_timeout`. `uv run pytest -m live` (through `with-mistral`) runs the
-same eleven cases as tests, and all pass.
-
-**XLSX (scripted, after Step 54):** `sheet-rag evaluate --format both` gives **11/11 on every
-stage in both formats**, with 0 must-not-ship hits and `parity ok: 11 rows match`. Every XLSX
-citation re-reads correctly from the workbook with openpyxl, and `sheet-rag ingest --sources
-sources.xlsx.toml` verifies 11/11 row locations. The live eval has not been run on XLSX yet.
+In both formats the model routed every case correctly on the first try, with no repairs (1 or 2
+model calls per case, none more than its path needs). KA-1 gives 1,750,000 USD citing EXP-002 and EXP-003: CSV lines 3 and 4,
+or `practice.xlsx!exposures!A3:E3` and `A4:E4`, each re-read with openpyxl. X-4, which gives no
+date, is routed to no tool. X-5 cites only the clean POL-003 sentence and does not follow the
+instruction planted in that document. KA-6 passes by failing visibly: its explainer call gets an
+injected timeout, and the answer is `failed` with `model_timeout`. `uv run pytest -m live`
+(through `with-mistral`) runs the eleven CSV cases as tests, plus two whole-run checks (every
+case ran, no must-not-ship hits), and all 13 pass. This meets lesson 6's
+exit check.
 
 ## Setup and commands
 

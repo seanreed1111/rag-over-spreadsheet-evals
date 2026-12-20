@@ -73,7 +73,7 @@ or dropping tests.
 - [Step 52: Format parity](#step-52-format-parity) (done)
 - [Step 53: Parity in the eval reports](#step-53-parity-in-the-eval-reports) (done)
 - [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (done)
-- [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (not-started)
+- [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (done)
 - [Step 56: The `report` command](#step-56-the-report-command) (not-started)
 - [Step 57: The trap harness and `typed_cells.xlsx`](#step-57-the-trap-harness-and-typed_cellsxlsx) (not-started)
 - [Step 58: Header offsets: `offset_header.xlsx` and `merged_title.xlsx`](#step-58-header-offsets-offset_headerxlsx-and-merged_titlexlsx) (not-started)
@@ -1446,7 +1446,7 @@ must pass.
 
 ## Step 55: Lesson 6 live, in both formats
 
-**Status:** not-started
+**Status:** done
 
 Lesson 6's exit check: parity passes, all 11 cases pass in both formats with scripted models
 and live, and XLSX citations verify. This step runs
@@ -1455,6 +1455,8 @@ counts, model id and parity result in the README and the steps log. Cases the li
 become steps of their own, as in Step 40.
 
 Files (1): `README.md`. Size: about 40 lines.
+
+As built: `~/.local/bin/with-mistral uv run sheet-rag evaluate --live --format both` on 2026-12-20 with `mistral-medium-3-5` gave 11/11 on every stage in both formats, with 0 must-not-ship hits and `parity ok: 11 rows match` in both reports. Every case took the calls its path needs, 1 or 2, and none more. KA-1's XLSX citations are `practice.xlsx!exposures!A3:E3` and `A4:E4`, re-read with openpyxl. `pytest -m live` passed 13/13 in the same session. No case failed, so no follow-up steps. This meets lesson 6's exit check. Files: 1 (`README.md`).
 
 The step is done when the live reports for both formats are written and their counts are in
 the README, which meets lesson 6's exit check and leaves lesson 7's trap workbooks.
