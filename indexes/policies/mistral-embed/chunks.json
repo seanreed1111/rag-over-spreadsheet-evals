@@ -1,0 +1,26 @@
+{
+  "model": "mistral-embed",
+  "dimension": 1024,
+  "chunks": [
+    {
+      "chunk_id": "POL-001#s1",
+      "text_sha256": "ddf31a1e31751b3159cd5a385ce5408a27d06138f0da5c4521c51bcd208612a6"
+    },
+    {
+      "chunk_id": "POL-001#s2",
+      "text_sha256": "e452a9b3b9f69cc6512f6efa60ee9605278ccb44d19c10ddf7e41b40fd5b04aa"
+    },
+    {
+      "chunk_id": "POL-002#s1",
+      "text_sha256": "52e2365d70f9692aadb764bc94ac8c41f636eb152099737cc2f11d77e000819c"
+    },
+    {
+      "chunk_id": "POL-003#s1",
+      "text_sha256": "edc0bd94a27b06e3ba0e050099f0ee2fbd463f1907188bbc6e225ac820b8bb10"
+    },
+    {
+      "chunk_id": "POL-003#s2",
+      "text_sha256": "981aa411919aa3ab25fcff5c0f160d6ecd5b172dccd2f0f7af2329f3266c5782"
+    }
+  ]
+}

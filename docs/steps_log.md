@@ -91,7 +91,7 @@ or dropping tests.
 - [Step 70: The embeddings call in the Mistral client](#step-70-the-embeddings-call-in-the-mistral-client) (done)
 - [Step 71: The FAISS policy index](#step-71-the-faiss-policy-index) (done)
 - [Step 72: `sheet-rag index build`](#step-72-sheet-rag-index-build) (done)
-- [Step 73: Commit the built index](#step-73-commit-the-built-index) (not-started)
+- [Step 73: Commit the built index](#step-73-commit-the-built-index) (done)
 - [Step 74: Vector search next to BM25](#step-74-vector-search-next-to-bm25) (not-started)
 - [Step 75: Keep or drop vector search](#step-75-keep-or-drop-vector-search) (not-started)
 - [Step 76: The LLM judge](#step-76-the-llm-judge) (not-started)
@@ -1841,7 +1841,7 @@ without the key stopping before any work. The gate must pass.
 
 ## Step 73: Commit the built index
 
-**Status:** not-started
+**Status:** done
 
 Runs `~/.local/bin/with-mistral uv run sheet-rag index build` once and commits
 `indexes/policies/mistral-embed/`. The files are small: a few dozen vectors of 1024 floats. A
@@ -1852,6 +1852,8 @@ the passages. A live query still needs one call to embed the query text.
 
 Files (3): `indexes/policies/mistral-embed/index.faiss`, `indexes/policies/mistral-embed/chunks.json`
 and `tools/tests/test_committed_index.py`. Size: about 60 lines of text, plus the binary index.
+
+As built: `with-mistral uv run sheet-rag index build` embedded the 5 policy sentences in one call and wrote `indexes/policies/mistral-embed/`: `index.faiss` (20 KB, 5 vectors of 1024 floats) and `chunks.json` (chunk ids and sentence hashes, no text). `sheet-rag index check` reports it current without the key. `tools/tests/test_committed_index.py` loads it against `data/policies` (1024 dimensions, one row per sentence), and a copy with POL-003's first sentence changed is refused with "sentences changed in POL-003#s1; rebuild it".
 
 The step is done when the index is committed, the test passes offline, and changing one policy
 sentence in a copy makes it fail with the sentence's citation named. The gate must pass.
