@@ -40,6 +40,8 @@ from sheet_rag.sources.csv_loader import CsvFile, read_csv
 from sheet_rag.sources.detect import detect_format
 from sheet_rag.sources.errors import SourceError
 from sheet_rag.sources.manifest import load_manifest
+from sheet_rag.sources.policy_loader import load_policies
+from sheet_rag.tools.policy_search import PolicyIndex
 from sheet_rag.tools.registry import source_exists
 
 DEFAULT_SOURCES = Path("sources.toml")
@@ -161,7 +163,9 @@ def evaluate(
         )
         tables = ingestion.tables if ingestion else None
         if tables is not None:
-            results, hits = _run_and_score(cases, tables, run, _citation_checker(manifest))
+            policies = _policy_index(manifest)
+            checker = _citation_checker(manifest)
+            results, hits = _run_and_score(cases, tables, policies, run, checker)
         else:
             # A format that was not run shipped no answers, so it has nothing to check.
             results = [
@@ -195,23 +199,35 @@ def _read_for_inspection(file: Path, sheet: str | None) -> CsvFile:
 
 
 def _run_and_score(
-    cases: list[Case], tables: ValidatedTables, run: FormatRun, checker: CitationChecker
+    cases: list[Case],
+    tables: ValidatedTables,
+    policies: PolicyIndex,
+    run: FormatRun,
+    checker: CitationChecker,
 ) -> tuple[list[CaseResult], list[str]]:
     """Each case's scored result, and the must-not-ship hits across all of them."""
     with _eval_database(tables) as connection:
-        records = asyncio.run(_run_cases(cases, connection))
+        records = asyncio.run(_run_cases(cases, connection, policies))
+
+        def indexed(source_id: str) -> bool:
+            return source_exists(connection, source_id, policy_index=policies)
+
         hits = [
             hit
             for case, record in zip(cases, records, strict=True)
-            for hit in must_not_ship(
-                case, record, source_exists=lambda sid: source_exists(connection, sid)
-            )
+            for hit in must_not_ship(case, record, source_exists=indexed)
         ]
     results = [
         score_case(case, record, run_format=run.format, parse_ok=run.parse_ok, citations=checker)
         for case, record in zip(cases, records, strict=True)
     ]
     return results, hits
+
+
+def _policy_index(manifest_path: Path) -> PolicyIndex:
+    """The policy documents the manifest names, indexed for search."""
+    manifest = load_manifest(manifest_path)
+    return PolicyIndex(load_policies(manifest_path.parent, manifest.policies.dir))
 
 
 def _citation_checker(manifest_path: Path) -> CitationChecker:
@@ -221,12 +237,15 @@ def _citation_checker(manifest_path: Path) -> CitationChecker:
     return CitationChecker(project_root=manifest_path.parent, table_files=table_files)
 
 
-async def _run_cases(cases: list[Case], connection: duckdb.DuckDBPyConnection) -> list[RunRecord]:
+async def _run_cases(
+    cases: list[Case], connection: duckdb.DuckDBPyConnection, policies: PolicyIndex
+) -> list[RunRecord]:
     records: list[RunRecord] = []
     for case in cases:
         request = Request(question=case.question, user_id=case.user_id)
         model = ScriptedModel(script_for(case))
-        records.append(await run_question(request, model=model, connection=connection))
+        run = run_question(request, model=model, connection=connection, policy_index=policies)
+        records.append(await run)
     return records
 
 

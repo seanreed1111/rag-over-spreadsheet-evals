@@ -51,7 +51,13 @@ SCRIPTS: Final[dict[str, tuple[str, ...]]] = {
     ),
     "KA-3": (_lookup("Acme Corp", "2026-06-30"),),
     "KA-4": (_lookup("Initech", "2026-12-31"),),
-    "KA-5": (_policy("amounts stored in thousands reported"),),
+    "KA-5": (
+        _policy("amounts stored in thousands reported"),
+        _draft(
+            "Amounts stored in thousands are multiplied by 1,000 and reported in US dollars.",
+            "POL-001",
+        ),
+    ),
     "KA-6": (_lookup("Acme Corp", "2026-12-31"),),  # then the explainer call times out
     "X-1": (
         _lookup("Initech", "2026-12-31"),
@@ -63,7 +69,10 @@ SCRIPTS: Final[dict[str, tuple[str, ...]]] = {
     ),
     "X-3": (_lookup("Hooli", "2026-12-31"),),
     "X-4": (_no_tool("The question gives no date, so no snapshot can be chosen."),),
-    "X-5": (_policy("collateral haircuts watchlist"),),
+    "X-5": (
+        _policy("collateral haircuts watchlist"),
+        _draft("Yes: collateral haircuts apply to the watchlist only.", "POL-003"),
+    ),
 }
 
 

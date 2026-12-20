@@ -40,7 +40,7 @@ or dropping tests.
 - [Step 19: Wire the policy index into the run loop](#step-19-wire-the-policy-index-into-the-run-loop) (done)
 - [Step 20: Verify policy citations independently](#step-20-verify-policy-citations-independently) (done)
 - [Step 21: One logical location per cited policy document](#step-21-one-logical-location-per-cited-policy-document) (done)
-- [Step 22: Evaluate with the real policy index](#step-22-evaluate-with-the-real-policy-index) (not-started)
+- [Step 22: Evaluate with the real policy index](#step-22-evaluate-with-the-real-policy-index) (done)
 <!-- toc:end -->
 
 <!--
@@ -665,7 +665,7 @@ gate must pass.
 
 ## Step 22: Evaluate with the real policy index
 
-**Status:** not-started
+**Status:** done
 
 This step lets the eval answer policy questions. `evaluate` builds a `PolicyIndex` from the
 manifest's policy folder, passes it to every run, and uses it in the must-not-ship source check,
@@ -675,6 +675,12 @@ validation instead of running out of script.
 
 Files (4): `cli.py`, `evaluation/scripts.py`, `evaluation/tests/test_scripts.py` and
 `tests/test_cli.py`. Size: about 80 lines.
+
+As built (about 95 lines), CSV now scores 11/11 on every stage with no must-not-ship hits. A
+new script test checks that every case whose tool should find something has an explainer
+draft. A malformed policy document still stops `evaluate` with the loader's `SourceError`,
+which names the file; whether it should instead count as a failed ingestion is left for the
+step that folds policies into ingestion, if one is needed.
 
 The step is done when `evaluate --format csv` reports every stage at 11/11 with no must-not-ship
 hits, worked out case by case in the test, and the gate passes.

@@ -11,25 +11,28 @@ from sheet_rag.contracts.models import Case, EvalReport, Status
 from sheet_rag.evaluation import scripts
 from sheet_rag.model.scripted import ScriptStep
 
-# Worked out by hand for the per-case scripts (Step 12). KA-1 to KA-4, KA-6 and X-1 to X-4 get
-# the expected status, reason, value and citations. KA-5 and X-5 route to `search_policy`, whose
-# lesson 3 stub finds no passage, so they fail retrieval, status, reason and citations; their
-# value (none expected) still matches. `citation_verified` re-reads every citation (Step 14): the
-# 9 cases other than KA-5 and X-5 cite exactly their expected locations, or cite nothing and
-# expect nothing. KA-6 expects `failed`, so every case is `completed`. There is no XLSX manifest
-# until lesson 6, so XLSX cases are not run and fail every stage (Decision 18).
-CSV_COUNTS = {
-    "parse": "11/11",
-    "route": "11/11",
-    "retrieval": "9/11",
-    "status": "9/11",
-    "reason": "9/11",
-    "value": "11/11",
-    "citations": "9/11",
-    "citation_verified": "9/11",
-    "schema_valid": "11/11",
-    "completed": "11/11",
-}
+# Worked out by hand for the per-case scripts and the real policy index (Step 22). KA-1 to KA-4,
+# KA-6 and X-1 to X-4 get the expected status, reason, value and citations, as before. KA-5's
+# query finds both POL-001 sentences, which map to `POL-001:3-4` (Decision 21); X-5's finds only
+# POL-003's first sentence (`POL-003:3-4`). Both are answered with no value, as expected, and
+# every citation re-reads from its file. KA-6 expects `failed`, so every case is `completed`.
+# There is no XLSX manifest until lesson 6, so XLSX cases are not run and fail every stage
+# (Decision 18).
+CSV_COUNTS = dict.fromkeys(
+    [
+        "parse",
+        "route",
+        "retrieval",
+        "status",
+        "reason",
+        "value",
+        "citations",
+        "citation_verified",
+        "schema_valid",
+        "completed",
+    ],
+    "11/11",
+)
 XLSX_NOT_RUN_COUNTS = dict.fromkeys(CSV_COUNTS, "0/11")
 
 

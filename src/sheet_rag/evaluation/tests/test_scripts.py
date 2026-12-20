@@ -56,6 +56,13 @@ def test_explainer_drafts_parse_and_cite_the_expected_sources(cases: list[Case])
         assert draft.cited_source_ids == case.expected_sources, case.case_id
 
 
+def test_cases_whose_tool_finds_something_have_an_explainer_draft(cases: list[Case]) -> None:
+    """Without a draft the run would run out of script instead of reaching validation."""
+    for case in cases:
+        if case.expected_sources and case.fault is None:
+            assert len(script_for(case)) == 2, case.case_id
+
+
 def test_ka_6_routes_like_ka_1_then_times_out_explaining(cases: list[Case]) -> None:
     by_id = {case.case_id: case for case in cases}
     route, fault = script_for(by_id["KA-6"])
