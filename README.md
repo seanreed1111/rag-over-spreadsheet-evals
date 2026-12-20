@@ -11,7 +11,7 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 ## What it does today
 
-Lessons 1 to 3 are complete, and lesson 4 has its policy search. The project loads and
+Lessons 1 to 3 are complete, and lesson 4's exit check is met. The project loads and
 validates the spreadsheet data and the Markdown policies, and has a complete run loop: a model
 routes the question, code runs the tool and builds a cited answer. The eval runs every case
 through that loop with a scripted model, and all eleven cases pass every stage, with no
@@ -62,9 +62,15 @@ must-not-ship hits.
 - **Answer validation.** `harness/validate_answer.py` builds the final answer. Status, value,
   unit and citations come from the tool result; the model's draft supplies only the explanation.
   A draft that cites a source outside the evidence, or a citation whose source is not in the
-  database, fails the run as `validation_failed`, naming the rule.
+  database, fails the run as `validation_failed`, naming the rule. An exposure explanation may
+  state only numbers that code computed (the total or an evidence amount, in any format such as
+  `1,750,000` or `1.75 million`) and dates the question gives, and may not state a value of zero
+  unless the total is zero (`harness/explanation_numbers.py`). The eval checks the same rules
+  with its own parser
+  ([Decision 22](docs/DECISIONS.md#decision-22-whether-answer-validation-shares-the-evals-number-checker)).
 - **Run loop.** `harness/run.py` routes, runs the tool, explains and validates, with one re-ask
-  after invalid model output and the bounds of the design (4 model calls, 60 seconds). Model
+  after invalid model output or an explanation that breaks the number rules (then
+  `validation_failed`), and the bounds of the design (4 model calls, 60 seconds). Model
   timeouts, model errors, invalid output and exceeded budgets each end as a `failed` answer with
   their own reason. With scripted models, KA-1 to KA-4, X-1 to X-4 and the KA-6 timeout end with
   the expected status, reason, value and citations.
@@ -86,13 +92,13 @@ must-not-ship hits.
 - **Answer-contract scenarios.** `harness/tests/bdd/features/answer_contract.feature` states
   the contract for each exposure case (KA-1 to KA-4, X-1 to X-3) in Gherkin: status, reason,
   value, independently verified citations and where they point.
-- **Not yet:** a real model. The rest of lesson 4 adds the number and zero checks to answer
-  validation, lesson 5 the Mistral model (and the `ask` command), and lesson 6 XLSX through
-  Docling.
+- **Not yet:** a real model. Lesson 5 adds the Mistral model (with the policy and cell text
+  delimited in its prompt) and the `ask` command, lesson 6 XLSX through Docling, and lesson 7
+  the XLSX trap fixtures.
 
 ## Current eval score
 
-From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 22 (policy search in the eval),
+From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 25 (lesson 4's number checks),
 with the per-case scripts. Must-not-ship hits: 0.
 
 | Stage | Passed |
