@@ -13,8 +13,8 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 Lessons 1 and 2 are complete, and lesson 3 is under way. The project loads and validates the
 spreadsheet data, and has a complete run loop: a model routes the question, code runs the tool and
-builds a cited answer. It is tested end to end with scripted models. The eval does not give the
-cases their scripts yet, so its scores still come from runs that fail at the first model call.
+builds a cited answer. The eval runs every case through that loop with a scripted model, and
+nine of the eleven cases pass every stage. The two policy cases wait for policy search.
 
 - **Ingestion (`sheet-rag ingest`).** `sources.toml` maps each logical table (exposures,
   counterparty_map, snapshots, user_desks) to its file. Each file's format is detected from its
@@ -59,39 +59,42 @@ cases their scripts yet, so its scores still come from runs that fail at the fir
   their own reason. With scripted models, KA-1 to KA-4, X-1 to X-4 and the KA-6 timeout end with
   the expected status, reason, value and citations.
 - **Evaluation (`sheet-rag evaluate`).** Eleven cases: six known answers and five extras. Each
-  is scored on ten stages, with counts and denominators and a JSON report of every answer.
+  runs with a script of what a correct model would say (`evaluation/scripts.py`); the values,
+  statuses and citations still come from the code. Each case is scored on ten stages, with
+  counts and denominators and a JSON report of every answer. `citation_verified` re-reads every
+  cited line from the source file and checks that the citations land exactly on the case's
+  expected locations.
   Known wrong totals for KA-1 are labeled by cause. A format whose sources did not load is not
   run: its cases fail every stage with reason `ingestion_failed`.
-- **Not yet:** the eval runs every case with an empty model script, so each run fails with
-  `model_error`. The rest of lesson 3 gives each case its script and checks citations
-  independently in the eval. Lesson 4 adds policy search, lesson 5 the Mistral model (and the
+- **Not yet:** a real model. The rest of lesson 3 adds the must-not-ship checks and the BDD
+  answer-contract scenarios. Lesson 4 adds policy search, lesson 5 the Mistral model (and the
   `ask` command), and lesson 6 XLSX through Docling.
 
 ## Current eval score
 
-From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 11 (lesson 3 in progress). The
-run loop is real, but every case still gets an empty model script, so the counts are the same as
-after lesson 2:
+From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 14 (lesson 3 in progress), with
+the per-case scripts:
 
 | Stage | Passed |
 |---|---|
 | parse | 11/11 |
-| route | 0/11 |
-| retrieval | 0/11 |
-| status | 1/11 |
-| reason | 0/11 |
-| value | 8/11 |
-| citations | 5/11 |
-| citation_verified | 5/11 |
+| route | 11/11 |
+| retrieval | 9/11 |
+| status | 9/11 |
+| reason | 9/11 |
+| value | 11/11 |
+| citations | 9/11 |
+| citation_verified | 9/11 |
 | schema_valid | 11/11 |
-| completed | 1/11 |
+| completed | 11/11 |
 
-`parse` passes because the CSV sources ingest without errors. Some answer stages pass even though
-no case is answered: an empty answer matches the cases that expect no value or no sources. XLSX
-scores 0/11 on every stage until lesson 6, because its sources do not load yet and its cases are
-not run ([Decision 18](docs/DECISIONS.md#decision-18-how-to-run-the-eval-for-a-format-whose-ingestion-failed)).
-[Decision 7](docs/DECISIONS.md#decision-7-lesson-1-exit-check-cannot-read-011-on-every-stage)
-explains each count.
+KA-1 to KA-4, KA-6 and X-1 to X-4 pass every stage. KA-5 and X-5 route correctly to
+`search_policy`, but its stub finds no passage until lesson 4, so they miss retrieval, status,
+reason and citations. KA-6 passes by failing visibly: its scripted model times out, and the
+answer is `failed` with `model_timeout`, as the case expects.
+
+XLSX scores 0/11 on every stage until lesson 6, because its sources do not load yet and its cases
+are not run ([Decision 18](docs/DECISIONS.md#decision-18-how-to-run-the-eval-for-a-format-whose-ingestion-failed)).
 
 ## Setup and commands
 
