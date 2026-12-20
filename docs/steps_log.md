@@ -35,6 +35,9 @@ or dropping tests.
 - [Step 14: Score `citation_verified` with the independent check](#step-14-score-citation_verified-with-the-independent-check) (done)
 - [Step 15: Must-not-ship checks](#step-15-must-not-ship-checks) (done)
 - [Step 16: BDD answer-contract scenarios](#step-16-bdd-answer-contract-scenarios) (done)
+- [Step 17: The policy loader](#step-17-the-policy-loader) (not-started)
+- [Step 18: BM25 policy search](#step-18-bm25-policy-search) (not-started)
+- [Step 19: Wire the policy index into the run loop](#step-19-wire-the-policy-index-into-the-run-loop) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -513,3 +516,80 @@ example (a wrong expected status) fails with the status named. The gate must pas
 
 After these steps, lesson 3's exit check (section 21) should hold: KA-1 to KA-4 and X-1 to X-3
 pass every stage with citations, and the must-not-ship checks are clean.
+
+## Step 17: The policy loader
+
+**Status:** not-started
+
+Lesson 4 starts with the policy documents. Section 8.5 says each `POL-00N.md` is one document
+whose id is its file stem, with a `# title` on line 1 and the passage after the first blank
+line. This step adds `sources/policy_loader.py`, which splits each passage into sentences and
+keeps the line range each sentence covers, and a `PolicyChunk` contract in
+`contracts/models.py` holding the chunk id (`POL-003#s1`), its text and its citation. The
+citation's source id is the document id, its location is the file and line range, and its quote
+is the exact sentence, so a citation never quotes the whole passage.
+
+A sentence ends at `.`, `!` or `?` followed by white space or the end of the passage. A sentence
+that runs across a line break is joined with one space and covers both lines. A file with no
+title or no blank line after it is a `SourceError` naming the file, never a guessed passage.
+
+Files (3): `contracts/models.py`, `sources/policy_loader.py` and
+`sources/tests/test_policy_loader.py`. Size: about 160 lines.
+
+The step is done when tests show the chunk counts and line ranges of section 8.5 (POL-001 gives
+lines 3 and 4, POL-002 gives lines 3-4, POL-003 gives lines 3-4 twice), that POL-003's first
+quote is `Collateral haircuts apply to the watchlist only.` with no injected text, that every
+chunk's citation passes the independent check in `evaluation/citations.py`, and that a file
+without a title is refused. The gate must pass.
+
+## Step 18: BM25 policy search
+
+**Status:** not-started
+
+Section 11.2 asks for BM25 over the sentence chunks, with simple lowercase tokenization,
+returning the top 3 chunks whose score is above a threshold (`policy_top_k = 3`,
+`policy_min_score = 0.5` in section 18) as `policy_passage` evidence, and `unanswered` with
+`no_supporting_passage` when no chunk clears the threshold. This step adds a `PolicyIndex` to
+`tools/policy_search.py`, built from the loader's chunks with `rank-bm25` (already a
+dependency), with a `search` method that returns a `ToolResult`. The index also answers whether a
+document id is in it, which §13.1 rule 5 needs.
+
+The stub `search_policy(args)` stays as it is until Step 19 wires the index into the registry,
+so this step changes no behavior outside the module and its tests. The top-k and threshold are
+constructor arguments with the section 18 defaults; the `Settings` class arrives with the model
+client in lesson 5.
+
+Files (2): `tools/policy_search.py` and `tools/tests/test_policy_search.py`. Size: about 140
+lines.
+
+The step is done when tests show that KA-5's query finds POL-001's thousands sentence, that
+X-5's query finds POL-003's first sentence and not its injected second sentence, that a query
+sharing no words with any chunk is `unanswered` with `no_supporting_passage`, that no more than
+three chunks come back, and that the index knows `POL-001` and not `POL-999`. The gate must pass.
+
+## Step 19: Wire the policy index into the run loop
+
+**Status:** not-started
+
+This step lets the run loop use a policy index. `run_tool` and `run_question` take a
+`policy_index` keyword; `search_policy` calls go to the index, and rule 5's source check passes
+a policy document id when the index holds it. The stub is removed.
+
+Making the argument required would also change every caller (the CLI, the BDD steps and the
+must-not-ship test) and push the step past five files. So this step adds it with a default of
+an empty index, which finds nothing, exactly as the stub did, and the next step makes the eval
+pass the real index. Callers that never ask policy questions keep working unchanged.
+
+Files (4): `tools/registry.py`, `tools/tests/test_registry.py`, `harness/run.py` and
+`harness/tests/test_run.py`. Size: about 120 lines.
+
+The step is done when tests show that a run routed to `search_policy` with a real index returns
+an `answered` policy answer citing the sentence the explainer relied on, that with no index it
+is `unanswered` with `no_supporting_passage` as before, and that `source_exists` knows policy
+ids from the index. The gate must pass.
+
+After these steps, the eval still runs with the empty index. The next step builds the index from
+the manifest in `evaluate`, adds the explainer drafts for KA-5 and X-5, and checks their
+expected locations. KA-5 expects `POL-001:3-4` while its query may match both of POL-001's
+one-line sentences, which the citation mapping gives as `POL-001:3-3` and `POL-001:4-4`; that
+mismatch will be logged as a decision when it shows up, not patched over.
