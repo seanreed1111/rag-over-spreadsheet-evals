@@ -44,6 +44,18 @@ or dropping tests.
 - [Step 23: Explanation number checks](#step-23-explanation-number-checks) (done)
 - [Step 24: Rules 2 and 3 in answer validation, with one repair](#step-24-rules-2-and-3-in-answer-validation-with-one-repair) (done)
 - [Step 25: Remove the policy stub and the registry's empty-index default](#step-25-remove-the-policy-stub-and-the-registrys-empty-index-default) (done)
+- [Step 26: The run loop takes the policy index explicitly](#step-26-the-run-loop-takes-the-policy-index-explicitly) (not-started)
+- [Step 27: Remove `NO_POLICIES`](#step-27-remove-no_policies) (not-started)
+- [Step 28: Verify the Mistral API before coding](#step-28-verify-the-mistral-api-before-coding) (not-started)
+- [Step 29: Settings](#step-29-settings) (not-started)
+- [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (not-started)
+- [Step 31: The retry policy](#step-31-the-retry-policy) (not-started)
+- [Step 32: The Mistral client](#step-32-the-mistral-client) (not-started)
+- [Step 33: Each model call recorded in the run](#step-33-each-model-call-recorded-in-the-run) (not-started)
+- [Step 34: Traces, with redaction](#step-34-traces-with-redaction) (not-started)
+- [Step 35: The `ask` command](#step-35-the-ask-command) (not-started)
+- [Step 36: `evaluate --live`](#step-36-evaluate---live) (not-started)
+- [Step 37: Live tests and the first real eval report](#step-37-live-tests-and-the-first-real-eval-report) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -779,3 +791,223 @@ loop's tests, the BDD steps and the must-not-ship tests then pass an index, and 
 can move to the tests), and the explainer's delimited evidence, which arrives with the real
 model's prompt in lesson 5. Its exit check is met: KA-5 and X-5 pass with the scripted model, a
 scripted explainer that reports 0 for KA-1 is rejected, and X-5's quote has no injected text.
+
+## Step 26: The run loop takes the policy index explicitly
+
+**Status:** not-started
+
+This step finishes lesson 4's clean-up. `run_question` takes `policy_index` as a required keyword,
+like the registry since Step 25, so no run can search an empty index by accident. The real index
+over `data/policies` is built once by a new `sample_policies(project_root)` in
+`tests/builders.py`, next to `sample_database`, and the run loop's tests, the BDD answer-contract
+steps and the must-not-ship tests use it instead of each building their own or relying on the
+default. A test that means "no documents" passes an empty `PolicyIndex([])`.
+
+Files (5): `harness/run.py`, `tests/builders.py`, `harness/tests/test_run.py`,
+`harness/tests/bdd/steps/answer_contract.py` and `evaluation/tests/test_must_not_ship.py`.
+Size: about 60 lines.
+
+The step is done when `run_question` cannot be called without an index, the three test modules
+get the sample index from the builder, and the gate passes.
+
+## Step 27: Remove `NO_POLICIES`
+
+**Status:** not-started
+
+After Step 26 the only user of `NO_POLICIES` in `tools/registry.py` is the registry's own tests,
+so a constant that exists for tests no longer belongs in production code. The registry tests use
+the builder's sample index, or `PolicyIndex([])` where they mean "no documents", and the
+registry's docstring drops the empty-index note.
+
+Files (2): `tools/registry.py` and `tools/tests/test_registry.py`. Size: about 25 lines.
+
+The step is done when `grep NO_POLICIES src` finds nothing and the gate passes. Lesson 4 is then
+complete apart from the delimited evidence, which comes with the explainer prompt in Step 30.
+
+## Step 28: Verify the Mistral API before coding
+
+**Status:** not-started
+
+Architecture section 24 asks for four facts to be checked against Mistral's current
+documentation before the client is written, rather than taken from memory: the structured-output
+options for chat completions (`response_format` with JSON mode or a JSON schema) and how
+`mistral-medium-3-5` supports them; the model id string the API returns for it; rate-limit
+responses (the status code and whether `Retry-After` is sent); and the token-usage fields in a
+response, for the trace. The findings go into `docs/mistral-findings.md` with the date and the
+source of each, and any choice they force, such as JSON schema against JSON mode, becomes a
+decision. No code changes and no API calls: this is reading the documentation.
+
+Files (1, plus `docs/DECISIONS.md` if a choice is needed): `docs/mistral-findings.md`. Size:
+about 80 lines.
+
+The step is done when each of the four questions has an answer with its source, or is marked as
+not documented with what the client will do instead.
+
+## Step 29: Settings
+
+**Status:** not-started
+
+This step adds `config.py` with the one `Settings(BaseSettings)` class of section 18:
+`MISTRAL_API_KEY` read exactly as named into a `SecretStr`, everything else under the
+`SHEET_RAG_` prefix (model, base URL, paths, the section 12.2 budgets, and the policy `top_k` and
+threshold), and `.env` read if present. `Settings.require_api_key()` gives the key or raises an
+error that says to set `MISTRAL_API_KEY`, so a run that needs the model fails at startup before
+any request. `Settings.run_limits()` builds the run's `RunLimits`, so the budgets have one source.
+Scripted runs and evals never ask for the key.
+
+Files (2): `config.py` and `tests/test_config.py`. Size: about 140 lines.
+
+The step is done when tests show the defaults, the overrides through `SHEET_RAG_*` and
+`MISTRAL_API_KEY` (a fake key containing `FAKEFAKEFAKE`, set with `monkeypatch.setenv`), that the
+key's value never appears in the settings' `repr` or in the missing-key error, and that
+`run_limits()` matches the settings. The gate must pass.
+
+## Step 30: Prompts, with delimited evidence
+
+**Status:** not-started
+
+This step writes the two prompts as pure functions in `model/prompts.py`, each returning the chat
+messages for one call. The router prompt gives the question and the tools' argument schemas
+(taken from the `ToolCall` models, so they cannot drift) and asks for a `ToolCall` as JSON. The
+explainer prompt gives the question, the computed total and unit, and each piece of evidence
+inside `<document>` tags under the fixed preamble of section 14, and asks for a `DraftAnswer`.
+Text that would close the delimiter early (`</document>` inside a source line) is escaped. A
+repair turns a `Repair` into the extra messages of a re-ask: the previous output and the error.
+This is the delimited evidence that lesson 4 left for the real model's prompt.
+
+Files (2): `model/prompts.py` and `model/tests/test_prompts.py`. Size: about 200 lines.
+
+The step is done when tests show that the router prompt carries both tool schemas, that the
+X-5 explainer prompt has the POL-003 sentence inside the delimiters after the preamble, that a
+source line containing `</document>` cannot end the block, that the KA-1 prompt carries the
+computed total, and that a repair adds the previous output and the error. The gate must pass.
+
+## Step 31: The retry policy
+
+**Status:** not-started
+
+Section 12.2's retry rules become a module of their own, `model/retry.py`, with no HTTP calls in
+it, so they can be tested exactly: which outcomes are retried (timeouts, connection errors, 429
+and 5xx) and which are not (any other 4xx), the delay before each retry (exponential backoff with
+jitter, from an injected random source), and `Retry-After` honored in both of its forms, seconds
+and an HTTP date, with a cap so a bad header cannot stall the run past its timeout.
+
+Files (2): `model/retry.py` and `model/tests/test_retry.py`. Size: about 160 lines.
+
+The step is done when tests show each status and error kind classified, the backoff sequence for
+a fixed random source, both `Retry-After` forms parsed, a past or garbled date ignored in favor of
+the backoff, and the cap applied. The gate must pass.
+
+## Step 32: The Mistral client
+
+**Status:** not-started
+
+This step adds `MistralClient` in `model/client.py`, the second `ChatModel` after the scripted
+one. It posts to `{base_url}/chat/completions` on an `httpx.AsyncClient` with the bearer key,
+temperature 0 and the structured-output option chosen in Step 28, builds its messages with
+Step 30's prompts, retries with Step 31's policy, and returns the reply text with the exact model
+id the API reported. Timeouts that outlast the retries raise `ModelTimeoutError`, and every other
+exhausted or unretried failure raises `ModelError`, with messages that never contain the key or
+the request headers. The client never validates the reply itself; the run loop does that.
+
+Files (2): `model/client.py` and `model/tests/test_client.py`. Size: about 300 lines, most of it
+`httpx.MockTransport` tests.
+
+The step is done when MockTransport tests show a routed reply and an explained reply with the
+returned model id, the request body (model, temperature 0, response format, messages) and the
+bearer header, a 429 with `Retry-After` retried after the given delay, a 5xx retried and then
+succeeding, a 400 not retried, repeated timeouts ending in `ModelTimeoutError`, and the fake key
+absent from every error message. The gate must pass.
+
+## Step 33: Each model call recorded in the run
+
+**Status:** not-started
+
+The trace (section 19) needs each model call's latency, status code, token counts and retries,
+the run's budget counts retries as well as repairs (section 12.2), and section 12.3 keeps every
+raw model output in the run state so a run can be replayed with `ScriptedModel`. This step adds a
+`ModelCall` record to the contracts (call kind, model id, attempts, latency, status code, token
+counts, whether it was a repair, and the raw text), has `ModelOutput` carry what the client
+measured, and has the run loop keep one `ModelCall` per call in the `RunRecord` and count every
+attempt against `max_model_calls`. The scripted model reports one attempt and no tokens. The raw
+text stays in memory: nothing in this step writes it anywhere.
+
+Files (5): `contracts/models.py`, `model/base.py`, `model/scripted.py`, `harness/run.py` and
+`harness/tests/test_run.py`. Size: about 150 lines.
+
+The step is done when tests show a KA-1 run with two `ModelCall` records in order, a repaired run
+with three and the repair marked, an output whose retries push the run past four attempts ending
+in `budget_exceeded`, and a recorded run replayed through `ScriptedModel` to the same answer. The
+gate must pass.
+
+## Step 34: Traces, with redaction
+
+**Status:** not-started
+
+This step adds `harness/trace.py`. `trace_for(record, request)` builds a `Trace` model from a run
+with exactly the fields section 19 lists (run id, user id, the question's hash and length, the
+tool call, the finding and reason, the evidence ids, the SQL text and parameter names, each model
+call's latency, status, tokens and attempts, the final status and reason), and `write_trace`
+appends it as one line to `artifacts/traces/<date>.jsonl`. Nothing the section forbids is in the
+model to leak: no key, no headers, no document or cell text, no explanation. A logging filter
+replaces the key's value and anything of the form `Bearer …` with `[REDACTED]`. Writing raw model
+outputs is a separate, opt-in `write_raw_outputs`, for the `--record` flag.
+
+Files (2): `harness/trace.py` and `harness/tests/test_trace.py`. Size: about 220 lines.
+
+The step is done when tests show a KA-1 trace with every listed field and none of the KA-1
+explanation, quote or raw line text in the written JSON, the redaction filter replacing a fake
+key and a bearer header in a log record (the unit test section 19 asks for), one line appended per
+run, and raw outputs written only when asked. The gate must pass.
+
+## Step 35: The `ask` command
+
+**Status:** not-started
+
+`sheet-rag ask "QUESTION" --user sean` answers one question with the real model and prints the
+full `Answer` as JSON, citations included (section 17). It reads `Settings`, fails at startup
+with the missing-key message when there is no key, opens the ingested database read-only, builds
+the policy index from the manifest, runs the question with `MistralClient`, writes the trace, and
+with `--record` writes the raw outputs too. If `cli.py` passes about 350 lines with this command,
+the step first moves the eval commands' helpers out to `evaluation/runner.py`, as its own
+commit, rather than growing the module.
+
+Files (3, or 5 with the split): `cli.py`, `tests/test_cli_ask.py`, and `.env.example` if the
+settings added a variable. Size: about 150 lines.
+
+The step is done when tests, with `MistralClient` given a MockTransport, show KA-1 printed with
+its value and both citations, a missing key failing before any request with exit code 2, a
+missing database naming `sheet-rag ingest`, and a trace line written. The gate must pass.
+
+## Step 36: `evaluate --live`
+
+**Status:** not-started
+
+`sheet-rag evaluate --live` runs the eleven cases with `MistralClient` instead of the per-case
+scripts, through the same scoring and must-not-ship checks. The report records the exact model
+id the API returned, the budgets and the retrieval settings (section 15.7), so a live report can
+be compared run to run. Without `--live` nothing changes and no key is needed.
+
+Files (3): `cli.py`, `evaluation/report.py` and `tests/test_cli.py`. Size: about 120 lines.
+
+The step is done when a test with a MockTransport client shows `--live` writing a report with the
+returned model id, the budgets and the retrieval settings, `--live` without a key failing before
+any request, and the scripted eval's counts unchanged. The gate must pass.
+
+## Step 37: Live tests and the first real eval report
+
+**Status:** not-started
+
+This step adds `harness/tests/test_live.py`, marked `live` and skipped when `MISTRAL_API_KEY` is
+unset: each of the eleven cases runs against the real `mistral-medium-3-5` on the CSV sources and
+is checked against its expectation with the same scorer as the eval. It then runs `pytest -m live`
+and `evaluate --live --format csv` once each, with the user's agreement first because the runs
+spend tokens, and records the first real report's stage counts, model id and any failure in the
+README and the steps log. Cases the real model fails become steps of their own (most likely
+prompt changes in Step 30's module), each re-run and recorded, not quietly tuned away.
+
+Files (2): `harness/tests/test_live.py` and `README.md`. Size: about 120 lines.
+
+The step is done when `uv run pytest` skips the live tests without a key, `pytest -m live` has
+run once with the key, and the first real eval report is written and its stage counts are in the
+README with the exact model id. That meets lesson 5's exit check, with XLSX left for lesson 6.
