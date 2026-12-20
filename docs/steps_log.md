@@ -48,7 +48,7 @@ or dropping tests.
 - [Step 27: Remove `NO_POLICIES`](#step-27-remove-no_policies) (done)
 - [Step 28: Verify the Mistral API before coding](#step-28-verify-the-mistral-api-before-coding) (done)
 - [Step 29: Settings and the Mistral key](#step-29-settings-and-the-mistral-key) (done)
-- [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (not-started)
+- [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (done)
 - [Step 31: The retry policy](#step-31-the-retry-policy) (not-started)
 - [Step 32: The Mistral client](#step-32-the-mistral-client) (not-started)
 - [Step 33: Each model call recorded in the run](#step-33-each-model-call-recorded-in-the-run) (not-started)
@@ -881,7 +881,7 @@ settings. The gate must pass.
 
 ## Step 30: Prompts, with delimited evidence
 
-**Status:** not-started
+**Status:** done
 
 This step writes the two prompts as pure functions in `model/prompts.py`, each returning the chat
 messages for one call. The router prompt gives the question and the tools' argument schemas
@@ -893,6 +893,8 @@ repair turns a `Repair` into the extra messages of a re-ask: the previous output
 This is the delimited evidence that lesson 4 left for the real model's prompt.
 
 Files (2): `model/prompts.py` and `model/tests/test_prompts.py`. Size: about 200 lines.
+
+As built (2 files, about 290 lines). `response_format(kind)` lives here too, next to the prompts, so the client stays generic. Each document block carries what code knows (source id, kind, USD amount, location) as attributes and the source text, escaped, as its body. The unit conversion text ("250 USD_THOUSANDS x 1000") is left out on purpose: its numbers are not ones rule 2 allows the explanation to state.
 
 The step is done when tests show that the router prompt carries both tool schemas, that the
 X-5 explainer prompt has the POL-003 sentence inside the delimiters after the preamble, that a
