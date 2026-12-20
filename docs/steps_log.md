@@ -46,7 +46,7 @@ or dropping tests.
 - [Step 25: Remove the policy stub and the registry's empty-index default](#step-25-remove-the-policy-stub-and-the-registrys-empty-index-default) (done)
 - [Step 26: The run loop takes the policy index explicitly](#step-26-the-run-loop-takes-the-policy-index-explicitly) (done)
 - [Step 27: Remove `NO_POLICIES`](#step-27-remove-no_policies) (done)
-- [Step 28: Verify the Mistral API before coding](#step-28-verify-the-mistral-api-before-coding) (not-started)
+- [Step 28: Verify the Mistral API before coding](#step-28-verify-the-mistral-api-before-coding) (done)
 - [Step 29: Settings and the Mistral key](#step-29-settings-and-the-mistral-key) (not-started)
 - [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (not-started)
 - [Step 31: The retry policy](#step-31-the-retry-policy) (not-started)
@@ -830,7 +830,7 @@ complete apart from the delimited evidence, which comes with the explainer promp
 
 ## Step 28: Verify the Mistral API before coding
 
-**Status:** not-started
+**Status:** done
 
 Architecture section 24 asks for four facts to be checked against Mistral's current
 documentation before the client is written, rather than taken from memory: the structured-output
@@ -843,6 +843,8 @@ decision. No code changes and no API calls: this is reading the documentation.
 
 Files (1, plus `docs/DECISIONS.md` if a choice is needed): `docs/mistral-findings.md`. Size:
 about 80 lines.
+
+As built, the documentation left the error body, the `Retry-After` behavior and the returned model id open, so a short probe of the live API through `with-mistral` settled what it could, with the user's agreement to live calls in lesson 5. Two decisions came out of it: strict JSON schema (Decision 24, resolved) and the model's deprecation (Decision 25, left for the user).
 
 The step is done when each of the four questions has an answer with its source, or is marked as
 not documented with what the client will do instead.

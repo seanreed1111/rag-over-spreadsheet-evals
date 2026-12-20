@@ -32,6 +32,8 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 21: How KA-5's policy citations map to its expected location](#decision-21-how-ka-5s-policy-citations-map-to-its-expected-location) (resolved)
 - [Decision 22: Whether answer validation shares the eval's number checker](#decision-22-whether-answer-validation-shares-the-evals-number-checker) (resolved)
 - [Decision 23: How the project gets the Mistral key](#decision-23-how-the-project-gets-the-mistral-key) (resolved)
+- [Decision 24: Which structured-output mode the client asks for](#decision-24-which-structured-output-mode-the-client-asks-for) (resolved)
+- [Decision 25: Keep `mistral-medium-3-5` although Mistral's documentation marks it deprecated](#decision-25-keep-mistral-medium-3-5-although-mistrals-documentation-marks-it-deprecated) (unresolved)
 <!-- toc:end -->
 
 <!--
@@ -476,3 +478,35 @@ the model (`ask`, `evaluate --live`, `pytest -m live`) runs behind
 document stays as written (Decision 6); this entry records the departure. Only the Mistral key
 is needed: nothing in the design calls OpenAI, and even lesson 8's optional judge and embeddings
 use Mistral.
+
+## Decision 24: Which structured-output mode the client asks for
+
+**Status:** resolved
+
+2026-12-20, from Step 28's findings. Mistral offers JSON mode (`json_object`) and a JSON schema
+(`json_schema`, optionally strict).
+
+**Resolution:** Strict `json_schema`, with the schema generated from the contract models
+(`ToolCall` for routing, `DraftAnswer` for explaining), so the prompt and the validator cannot
+drift apart. A live probe showed strict mode accepting both schemas. The run loop still
+validates every reply with Pydantic, and a reply that fails gets the usual repair.
+
+## Decision 25: Keep `mistral-medium-3-5` although Mistral's documentation marks it deprecated
+
+**Status:** unresolved
+
+2026-12-20, from Step 28's findings. The architecture names `mistral-medium-3-5`. Mistral's
+model page says it has been deprecated since 2026-10-31, will retire on 2027-04-30, and that new
+work should use Mistral Large 4. The live API does not mark it deprecated (`deprecation: null`)
+and serves it as an alias of `mistral-medium-latest`. The options:
+
+1. Keep `mistral-medium-3-5` as the default, as the architecture says, and switch before
+   2027-04-30.
+2. Move the default to Mistral Large 4 now, at a higher price per token.
+3. Use `mistral-medium-latest`, which follows Mistral's current medium model but makes runs
+   harder to compare over time.
+
+The model is a setting (`SHEET_RAG_MODEL`), so any choice is a one-line change, and lesson 5
+goes ahead with option 1 meanwhile.
+
+**Resolution:** None.
