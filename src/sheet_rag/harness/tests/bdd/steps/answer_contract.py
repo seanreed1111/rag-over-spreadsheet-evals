@@ -22,7 +22,7 @@ from sheet_rag.evaluation.scripts import script_for
 from sheet_rag.harness.run import run_question
 from sheet_rag.model.scripted import ScriptedModel
 from sheet_rag.sources.manifest import load_manifest
-from sheet_rag.tests.builders import sample_database
+from sheet_rag.tests.builders import sample_database, sample_policies
 
 MANIFESTS = {"csv": "sources.toml"}  # XLSX joins in lesson 6
 
@@ -87,7 +87,9 @@ def answer_contract_steps(stacklevel: int = 1) -> None:
     ) -> RunRecord:
         question = _case(pytestconfig.rootpath, case_id).question
         request = Request(question=question, user_id=user_id)
-        return asyncio.run(run_question(request, model=model, connection=connection))
+        policies = sample_policies(pytestconfig.rootpath)
+        run = run_question(request, model=model, connection=connection, policy_index=policies)
+        return asyncio.run(run)
 
     @then(parsers.parse('the status is "{status}"'), stacklevel=stacklevel)
     def status_is(status: str, record: RunRecord) -> None:

@@ -14,6 +14,9 @@ from sheet_rag.contracts.models import (
 )
 from sheet_rag.ingest.pipeline import ingest
 from sheet_rag.ingest.store import IngestionRunRow, store_tables
+from sheet_rag.sources.manifest import load_manifest
+from sheet_rag.sources.policy_loader import load_policies
+from sheet_rag.tools.policy_search import PolicyIndex
 
 EXP_002_LINE = "EXP-002,CP-001,2026-12-31,1500000,USD"
 
@@ -30,6 +33,12 @@ def sample_database(project_root: Path, db_path: Path) -> Path:
     )
     store_tables(db_path, result.tables, run)
     return db_path
+
+
+def sample_policies(project_root: Path) -> PolicyIndex:
+    """The policy index over the sample policies that `sources.toml` names."""
+    manifest = load_manifest(project_root / "sources.toml")
+    return PolicyIndex(load_policies(project_root, manifest.policies.dir))
 
 
 def csv_citation(

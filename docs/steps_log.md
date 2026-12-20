@@ -44,7 +44,7 @@ or dropping tests.
 - [Step 23: Explanation number checks](#step-23-explanation-number-checks) (done)
 - [Step 24: Rules 2 and 3 in answer validation, with one repair](#step-24-rules-2-and-3-in-answer-validation-with-one-repair) (done)
 - [Step 25: Remove the policy stub and the registry's empty-index default](#step-25-remove-the-policy-stub-and-the-registrys-empty-index-default) (done)
-- [Step 26: The run loop takes the policy index explicitly](#step-26-the-run-loop-takes-the-policy-index-explicitly) (not-started)
+- [Step 26: The run loop takes the policy index explicitly](#step-26-the-run-loop-takes-the-policy-index-explicitly) (done)
 - [Step 27: Remove `NO_POLICIES`](#step-27-remove-no_policies) (not-started)
 - [Step 28: Verify the Mistral API before coding](#step-28-verify-the-mistral-api-before-coding) (not-started)
 - [Step 29: Settings and the Mistral key](#step-29-settings-and-the-mistral-key) (not-started)
@@ -794,7 +794,7 @@ scripted explainer that reports 0 for KA-1 is rejected, and X-5's quote has no i
 
 ## Step 26: The run loop takes the policy index explicitly
 
-**Status:** not-started
+**Status:** done
 
 This step finishes lesson 4's clean-up. `run_question` takes `policy_index` as a required keyword,
 like the registry since Step 25, so no run can search an empty index by accident. The real index
@@ -806,6 +806,8 @@ default. A test that means "no documents" passes an empty `PolicyIndex([])`.
 Files (5): `harness/run.py`, `tests/builders.py`, `harness/tests/test_run.py`,
 `harness/tests/bdd/steps/answer_contract.py` and `evaluation/tests/test_must_not_ship.py`.
 Size: about 60 lines.
+
+As built (5 files, about 50 lines), as planned. The run loop's tests use `NO_DOCUMENTS = PolicyIndex([])` for runs that never search policies and the builder's sample index for policy runs, so every test that means "no documents" says so.
 
 The step is done when `run_question` cannot be called without an index, the three test modules
 get the sample index from the builder, and the gate passes.

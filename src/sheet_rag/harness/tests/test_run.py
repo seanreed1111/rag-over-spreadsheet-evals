@@ -13,11 +13,11 @@ from sheet_rag.contracts.models import Reason, Request, RunRecord, Status, ToolR
 from sheet_rag.harness.run import RunLimits, run_question
 from sheet_rag.model.base import CallKind, ModelOutput, Repair
 from sheet_rag.model.scripted import ScriptedFault, ScriptedModel, ScriptStep
-from sheet_rag.sources.policy_loader import load_policies
-from sheet_rag.tests.builders import sample_database
+from sheet_rag.tests.builders import sample_database, sample_policies
 from sheet_rag.tools.policy_search import PolicyIndex
 
 INVALID = "this is not JSON"
+NO_DOCUMENTS = PolicyIndex([])  # for runs that never search policies
 
 
 @pytest.fixture(scope="module")
@@ -49,7 +49,10 @@ def _run(
     limits: RunLimits | None = None,
 ) -> RunRecord:
     request = Request(question="Exposure question for the test?", user_id=user_id)
-    return asyncio.run(run_question(request, model=model, connection=connection, limits=limits))
+    run = run_question(
+        request, model=model, connection=connection, policy_index=NO_DOCUMENTS, limits=limits
+    )
+    return asyncio.run(run)
 
 
 @pytest.mark.parametrize(
@@ -124,7 +127,7 @@ def _policy_draft(*, supported: bool = True) -> str:
 
 @pytest.fixture(scope="module")
 def policy_index(pytestconfig: pytest.Config) -> PolicyIndex:
-    return PolicyIndex(load_policies(pytestconfig.rootpath, "data/policies"))
+    return sample_policies(pytestconfig.rootpath)
 
 
 def _ask_policy(
@@ -160,7 +163,7 @@ def test_a_draft_that_finds_the_passage_unsupported_is_unanswered(
     assert record.answer.reason is Reason.NO_SUPPORTING_PASSAGE
 
 
-def test_without_an_index_a_policy_question_finds_no_passage(
+def test_an_empty_index_finds_no_passage(
     connection: duckdb.DuckDBPyConnection,
 ) -> None:
     model = ScriptedModel([X5_ROUTE])
@@ -287,7 +290,13 @@ def test_the_run_timeout_fails_the_run(connection: duckdb.DuckDBPyConnection) ->
     request = Request(question="Exposure question for the test?", user_id="sean")
     limits = RunLimits(run_timeout_s=0.01)
     record = asyncio.run(
-        run_question(request, model=_SlowModel(), connection=connection, limits=limits)
+        run_question(
+            request,
+            model=_SlowModel(),
+            connection=connection,
+            policy_index=NO_DOCUMENTS,
+            limits=limits,
+        )
     )
     assert record.answer.reason is Reason.BUDGET_EXCEEDED
     assert "longer than 0.01 s" in record.answer.explanation

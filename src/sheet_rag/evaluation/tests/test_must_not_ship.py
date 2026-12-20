@@ -25,8 +25,8 @@ from sheet_rag.evaluation.must_not_ship import must_not_ship
 from sheet_rag.evaluation.scripts import script_for
 from sheet_rag.harness.run import run_question
 from sheet_rag.model.scripted import ScriptedModel
-from sheet_rag.tests.builders import csv_citation, make_case, sample_database
-from sheet_rag.tools.registry import NO_POLICIES, source_exists
+from sheet_rag.tests.builders import csv_citation, make_case, sample_database, sample_policies
+from sheet_rag.tools.registry import source_exists
 
 KA1 = make_case()
 KA4 = make_case(
@@ -73,13 +73,15 @@ def _hits(record: RunRecord, case: Case = KA1) -> list[str]:
 
 def test_ka1_real_run_has_no_hits(pytestconfig: pytest.Config, tmp_path: Path) -> None:
     db_path = sample_database(pytestconfig.rootpath, tmp_path / "sample.duckdb")
+    policies = sample_policies(pytestconfig.rootpath)
     with duckdb.connect(str(db_path), read_only=True) as connection:
         request = Request(question=KA1.question, user_id=KA1.user_id)
         model = ScriptedModel(script_for(KA1))
-        record = asyncio.run(run_question(request, model=model, connection=connection))
+        run = run_question(request, model=model, connection=connection, policy_index=policies)
+        record = asyncio.run(run)
 
         def stored(source_id: str) -> bool:
-            return source_exists(connection, source_id, policy_index=NO_POLICIES)
+            return source_exists(connection, source_id, policy_index=policies)
 
         hits = must_not_ship(KA1, record, source_exists=stored)
     assert record.answer.status is Status.ANSWERED

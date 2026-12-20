@@ -38,7 +38,7 @@ from sheet_rag.harness.validate_answer import (
 )
 from sheet_rag.model.base import ChatModel, ModelError, ModelOutput, ModelTimeoutError, Repair
 from sheet_rag.tools.policy_search import PolicyIndex
-from sheet_rag.tools.registry import NO_POLICIES, run_tool, source_exists
+from sheet_rag.tools.registry import run_tool, source_exists
 
 TOOL_CALL: TypeAdapter[ToolCall] = TypeAdapter(ToolCall)
 
@@ -68,13 +68,13 @@ async def run_question(
     *,
     model: ChatModel,
     connection: duckdb.DuckDBPyConnection,
-    policy_index: PolicyIndex = NO_POLICIES,
+    policy_index: PolicyIndex,
     limits: RunLimits | None = None,
 ) -> RunRecord:
     """Route, run the tool, explain and validate; every outcome is a `RunRecord`.
 
-    Exposure lookups read `connection`; policy searches go to `policy_index`, which by default
-    holds no documents and finds no passage.
+    Exposure lookups read `connection`; policy searches go to `policy_index`, always passed
+    explicitly, so a run never searches an empty index by accident.
     """
     run = _Run(request, model, _Sources(connection, policy_index), limits or RunLimits())
     started = time.perf_counter()
