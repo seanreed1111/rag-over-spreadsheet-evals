@@ -6,6 +6,7 @@ of the script raises `ScriptExhaustedError`, a `ModelError`, so a run with too s
 fails the way a broken model would and says why.
 """
 
+from collections.abc import Sequence
 from typing import Literal
 
 from sheet_rag.contracts.models import Frozen, Request, ToolResult
@@ -46,7 +47,7 @@ class ScriptExhaustedError(ModelError):
 class ScriptedModel:
     """Returns scripted outputs in order, raising scripted faults, and records every call."""
 
-    def __init__(self, script: list[ScriptStep], model: str = SCRIPTED_MODEL_ID) -> None:
+    def __init__(self, script: Sequence[ScriptStep], model: str = SCRIPTED_MODEL_ID) -> None:
         """Play back `script`, reporting `model` as the model id."""
         self._script = list(script)
         self._model = model

@@ -53,7 +53,7 @@ or dropping tests.
 - [Step 32: The Mistral client](#step-32-the-mistral-client) (done)
 - [Step 33: The client reports each call's attempts, status and tokens](#step-33-the-client-reports-each-calls-attempts-status-and-tokens) (done)
 - [Step 34: Each model call recorded in the run](#step-34-each-model-call-recorded-in-the-run) (done)
-- [Step 35: Traces, with redaction](#step-35-traces-with-redaction) (not-started)
+- [Step 35: Traces, with redaction](#step-35-traces-with-redaction) (done)
 - [Step 36: The `ask` command](#step-36-the-ask-command) (not-started)
 - [Step 37: `evaluate --live`](#step-37-evaluate---live) (not-started)
 - [Step 38: Live tests and the first real eval report](#step-38-live-tests-and-the-first-real-eval-report) (not-started)
@@ -988,7 +988,7 @@ gate must pass.
 
 ## Step 35: Traces, with redaction
 
-**Status:** not-started
+**Status:** done
 
 This step adds `harness/trace.py`. `trace_for(record, request)` builds a `Trace` model from a run
 with exactly the fields section 19 lists (run id, user id, the question's hash and length, the
@@ -1000,6 +1000,8 @@ replaces the key's value and anything of the form `Bearer …` with `[REDACTED]`
 outputs is a separate, opt-in `write_raw_outputs`, for the `--record` flag.
 
 Files (2): `harness/trace.py` and `harness/tests/test_trace.py`. Size: about 220 lines.
+
+As built: `Trace` and `TraceCall` are Pydantic models with only the fields section 19 lists, so text has nowhere to go; `TraceCall` is built from `ModelCallRecord` without its raw text. `trace_for` takes the timestamp as an argument, so tests fix the date. Tool arguments are recorded (they are the validated arguments, not source text), and the SQL's parameter names but not their values. `retries` and `repairs` are totals over the calls. `RedactionFilter` rewrites each record's formatted message, so a key passed as a logging argument is caught too. `ScriptedModel` now accepts any sequence of steps, since it copies the script anyway; that is the step's third file.
 
 The step is done when tests show a KA-1 trace with every listed field and none of the KA-1
 explanation, quote or raw line text in the written JSON, the redaction filter replacing a fake
