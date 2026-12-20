@@ -62,7 +62,7 @@ or dropping tests.
 - [Step 41: The practice workbook](#step-41-the-practice-workbook) (done)
 - [Step 42: `sheet-rag fixtures build`](#step-42-sheet-rag-fixtures-build) (done)
 - [Step 43: Docling findings](#step-43-docling-findings) (done)
-- [Step 44: The Docling reader](#step-44-the-docling-reader) (not-started)
+- [Step 44: The Docling reader](#step-44-the-docling-reader) (done)
 - [Step 45: The XLSX loader](#step-45-the-xlsx-loader) (not-started)
 - [Step 46: XLSX rows in the store, and citations rebuilt from them](#step-46-xlsx-rows-in-the-store-and-citations-rebuilt-from-them) (not-started)
 - [Step 47: Ingesting the workbook](#step-47-ingesting-the-workbook) (not-started)
@@ -1196,7 +1196,7 @@ written down, or the doc says plainly that no such rule exists. No code changes.
 
 ## Step 44: The Docling reader
 
-**Status:** not-started
+**Status:** done
 
 The loader should not depend on Docling's object model directly. This step adds
 `sources/xlsx_reader.py`: `read_workbook(path)` converts the file with Docling's
@@ -1208,6 +1208,8 @@ the file.
 
 Files (2): `sources/xlsx_reader.py` and `sources/tests/test_xlsx_reader.py`. Size: about 200
 lines.
+
+As built: `read_workbook(path, display_path)` converts with `DocumentConverter(allowed_formats=[InputFormat.XLSX])` and returns `list[SheetTable]` in workbook order. A `SheetTable` holds the sheet name, zero-based `top` and `left` from the table's `prov[0].bbox`, its size and a list of `SheetCell`. Each `SheetCell` holds its zero-based row and column offsets, text, header flag and spans. `SheetTable.worksheet_position(cell)` applies Step 43's rule and returns the 1-based (row, column). Cells are read from `table_cells`, so a merged cell appears once. A `ConversionError`, a `FileNotFoundError` or a status other than success raises `SourceError` naming the display path. The contracts live in the reader, the same way `CsvFile` lives in the CSV loader. Beyond the planned tests, there are tests for a table starting at C5 and a merged data cell.
 
 The step is done when tests on `practice.xlsx` (built into a temporary folder by Step 41's
 builder) show four tables on the four named sheets with the expected cell texts and offsets,
