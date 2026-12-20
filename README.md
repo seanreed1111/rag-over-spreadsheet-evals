@@ -11,7 +11,8 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 ## What it does today
 
-Lessons 1 to 5 are complete and lesson 6 has begun: `sheet-rag ask` answers a question with Mistral
+Lessons 1 to 6 are complete. Lesson 7 has its trap harness and first trap, and the rest of it
+is deferred (Decision 31). Lesson 8 is under way, with the policy vector index. `sheet-rag ask` answers a question with Mistral
 (`mistral-medium-3-5`), and the eval runs either with scripted models or, with `--live`, against
 the real model, where all eleven cases pass every stage. The project loads and
 validates the spreadsheet data and the Markdown policies, and has a complete run loop: a model
@@ -148,9 +149,29 @@ must-not-ship hits.
   their worksheet ranges, the header guess, every row and any merged cells. `--sheet` narrows
   it to one sheet. Docling reads cached values only, so formula cells cannot be listed, and the
   output says so (`commands/inspection.py`).
-- **Not yet:** the `report` command that compares two eval reports, lesson 7's XLSX trap
-  fixtures, and lesson 8's optional extensions. Every remaining step is planned in
-  `docs/steps_log.md` (Steps 57 to 78).
+- **`sheet-rag report`.** With one report (or none: the newest in `artifacts/reports/`) it
+  prints the summary. With two it lists what changed, case by case: a stage that flipped, a
+  status, reason or value that changed, a citation added, dropped or moved, and the run-wide
+  counts, must-not-ship hits and parity (`evaluation/compare.py`). The CSV and XLSX live reports
+  differ only in format and in five citations that moved from lines to cell ranges.
+- **Lesson 7, partly: XLSX traps.** `sources/tests/bdd/features/xlsx_traps.feature` builds each
+  trap workbook into a temporary folder, writes its manifest, and checks parity with the CSVs
+  plus openpyxl verification of every range, or a named ingestion error. The first trap,
+  `typed_cells.xlsx` (amounts as real numbers, dates as real dates), reaches parity with no
+  loader change. A date typed as a datetime shows as `2026-12-31 0:00:00` in Docling and is
+  refused at ingestion, never misread. The other nine traps are deferred (Decision 31).
+- **Lesson 8, under way: vector search.** The Mistral client can embed texts with
+  `mistral-embed` (1024-dimension unit vectors; `docs/mistral-findings.md` §6), on the same
+  retries and error handling as chat. `tools/vector_index.py` is a FAISS `IndexFlatIP` over the
+  policy sentences, adapted from `agent-setup/vectorstore.py`. It is saved as `index.faiss` plus
+  a sidecar holding chunk ids, sentence hashes and the model id, but no text, and it refuses to
+  load when the policies or the model have changed (Decision 32). It is not wired into
+  `search_policy` yet: retrieval is still BM25 only.
+- **Not yet:** building and committing the policy index (`sheet-rag index build`), hybrid
+  BM25 and vector search and the eval that decides whether to keep it, the LLM judge and its
+  calibration, and the final definition-of-done check. Lesson 7's other traps, Docling's CSV
+  input and the hold-out cases are deferred (Decision 31). Every remaining step is planned in
+  `docs/steps_log.md`, up to Step 78.
 
 ## Current eval score
 
@@ -158,7 +179,7 @@ From `~/.local/bin/with-mistral uv run sheet-rag evaluate --live --format both` 
 after Step 55: `mistral-medium-3-5`, at most 4 model calls and 1 repair per run, a 60 s run
 limit, policy search top 3 above score 0.5. Both formats give the same counts, with 0
 must-not-ship hits and `parity ok: 11 rows match` in both reports. The scripted eval
-(`sheet-rag evaluate --format both`) gives the same counts.
+(`sheet-rag evaluate --format both`) gives the same counts, rechecked after Step 71.
 
 | Stage | CSV | XLSX |
 |---|---|---|
@@ -194,6 +215,7 @@ uv run sheet-rag inspect data/exposures.csv   # what the loader sees, line by li
 uv run sheet-rag inspect artifacts/fixtures/xlsx/practice.xlsx --sheet exposures   # what Docling sees
 uv run sheet-rag fixtures build           # write the XLSX fixtures (ingest/evaluate build them if missing)
 uv run sheet-rag evaluate                 # run the eval: --format csv|xlsx|both
+uv run sheet-rag report [OLD.json NEW.json]   # summarize the newest report, or compare two
 ~/.local/bin/with-mistral uv run sheet-rag evaluate --live   # the eval against Mistral
 ~/.local/bin/with-mistral uv run pytest -m live              # the live tests
 ~/.local/bin/with-mistral uv run sheet-rag ask "What was our total exposure to Acme Corp on 2026-12-31?" --user sean
