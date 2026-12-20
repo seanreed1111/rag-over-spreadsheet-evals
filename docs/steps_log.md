@@ -55,7 +55,7 @@ or dropping tests.
 - [Step 34: Each model call recorded in the run](#step-34-each-model-call-recorded-in-the-run) (done)
 - [Step 35: Traces, with redaction](#step-35-traces-with-redaction) (done)
 - [Step 36: The `ask` command](#step-36-the-ask-command) (done)
-- [Step 37: KA-6's fault in a live run](#step-37-ka-6s-fault-in-a-live-run) (not-started)
+- [Step 37: KA-6's fault in a live run](#step-37-ka-6s-fault-in-a-live-run) (done)
 - [Step 38: The eval runner, out of the CLI](#step-38-the-eval-runner-out-of-the-cli) (not-started)
 - [Step 39: `evaluate --live`](#step-39-evaluate---live) (not-started)
 - [Step 40: Live tests and the first real eval report](#step-40-live-tests-and-the-first-real-eval-report) (not-started)
@@ -1036,7 +1036,7 @@ missing database naming `sheet-rag ingest`, and a trace line written. The gate m
 
 ## Step 37: KA-6's fault in a live run
 
-**Status:** not-started
+**Status:** done
 
 KA-6 expects the model to time out. The scripted eval injects that fault as the call after the
 route (`evaluation/scripts.py`), but a live run has no script, and a real timeout cannot be
@@ -1046,6 +1046,8 @@ call to the real model and raises `ModelTimeoutError` on the explain call withou
 API. KA-6 then routes for real and fails the way section 12.2 says, as in the scripted eval.
 
 Files (2): `evaluation/faults.py` and `evaluation/tests/test_faults.py`. Size: about 90 lines.
+
+As built: `with_fault(model, fault, *, case_id)` returns the model itself for no fault, and otherwise a `TimeoutOnExplain` wrapper whose timeout message names the case ("KA-6: injected model_timeout"). The only fault the contracts define is `model_timeout`, so the wrapper needs no dispatch; a second fault kind would add one. If the live router does not choose `lookup_exposures` for KA-6, no explain call is made and the case fails on routing, which the scorer reports as it should.
 
 The step is done when tests show the wrapper passing the route call through, raising the timeout
 on the explain call with no call to the wrapped model, a run of KA-6 through it ending `failed`
