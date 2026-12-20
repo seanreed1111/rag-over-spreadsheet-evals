@@ -4,8 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from sheet_rag.contracts.models import Citation, CsvLocation, PolicyLocation
-from sheet_rag.evaluation.citations import verify_citation, verify_location
+from sheet_rag.contracts.models import (
+    Citation,
+    CsvLocation,
+    PolicyLocation,
+    TableName,
+    XlsxLocation,
+)
+from sheet_rag.evaluation.citations import CitationChecker, verify_citation, verify_location
 from sheet_rag.ingest.pipeline import ingest
 from sheet_rag.tests.builders import EXP_002_LINE, csv_citation
 
@@ -49,3 +55,59 @@ def test_missing_file_and_unsupported_kinds_fail(tmp_path: Path) -> None:
         quote="Exposure is reported in US dollars as of the snapshot date.",
     )
     assert verify_citation(policy, tmp_path).detail == "no verifier for policy yet"
+
+
+TABLE_FILES: dict[str, TableName] = {
+    "data/exposures.csv": "exposures",
+    "data/snapshots.csv": "snapshots",
+}
+SNAP_LINE = "2026-12-31,SNAP-2026-12-31"
+
+
+@pytest.fixture
+def checker(pytestconfig: pytest.Config) -> CitationChecker:
+    return CitationChecker(project_root=pytestconfig.rootpath, table_files=TABLE_FILES)
+
+
+def test_a_row_citation_maps_to_its_table_and_passes(checker: CitationChecker) -> None:
+    report = checker.check(csv_citation())
+    assert report.logical == "exposures:EXP-002"
+    assert report.check.passed
+
+
+def test_the_snapshot_citation_maps_to_the_snapshots_table(checker: CitationChecker) -> None:
+    location = CsvLocation(file="data/snapshots.csv", line=3, raw_text=SNAP_LINE)
+    citation = Citation(source_id="SNAP-2026-12-31", location=location, quote=SNAP_LINE)
+    report = checker.check(citation)
+    assert report.logical == "snapshots:SNAP-2026-12-31"
+    assert report.check.passed
+
+
+def test_a_policy_citation_maps_to_its_document_and_lines(checker: CitationChecker) -> None:
+    location = PolicyLocation(file="data/policies/POL-001.md", line_start=3, line_end=3)
+    citation = Citation(source_id="POL-001", location=location, quote="Any sentence.")
+    assert checker.logical_location(citation) == "POL-001:3-3"
+
+
+def test_files_outside_the_manifest_and_xlsx_are_unmapped(checker: CitationChecker) -> None:
+    elsewhere = csv_citation().model_copy(
+        update={"location": CsvLocation(file="data/other.csv", line=3, raw_text=EXP_002_LINE)}
+    )
+    assert checker.logical_location(elsewhere) is None
+    xlsx = XlsxLocation(
+        file="book.xlsx",
+        sheet="Exposures",
+        cell_range="A3:E3",
+        cell_values=EXP_002_LINE.split(","),
+        provenance_status="verified",
+    )
+    citation = Citation(source_id="EXP-002", location=xlsx, quote=EXP_002_LINE)
+    assert checker.logical_location(citation) is None
+
+
+def test_a_quote_that_is_not_the_line_fails_the_check(checker: CitationChecker) -> None:
+    citation = csv_citation().model_copy(update={"quote": "EXP-002 was 0"})
+    report = checker.check(citation)
+    assert report.logical == "exposures:EXP-002"
+    assert not report.check.passed
+    assert report.check.detail == "quote is not the cited line"

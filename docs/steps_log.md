@@ -31,7 +31,7 @@ or dropping tests.
 - [Step 10: Stub out `search_policy`](#step-10-stub-out-search_policy) (done)
 - [Step 11: Skip the runs for a format that did not ingest](#step-11-skip-the-runs-for-a-format-that-did-not-ingest) (done)
 - [Step 12: Per-case model scripts for the eval](#step-12-per-case-model-scripts-for-the-eval) (done)
-- [Step 13: Logical locations for citations](#step-13-logical-locations-for-citations) (not-started)
+- [Step 13: Logical locations for citations](#step-13-logical-locations-for-citations) (done)
 - [Step 14: Score `citation_verified` with the independent check](#step-14-score-citation_verified-with-the-independent-check) (not-started)
 <!-- toc:end -->
 
@@ -390,7 +390,7 @@ counts, worked out case by case in the test. The gate must pass.
 
 ## Step 13: Logical locations for citations
 
-**Status:** not-started
+**Status:** done
 
 The `citation_verified` stage (section 15.2) passes when every citation passes the independent
 check and maps to the case's `expected_locations`. Those name logical rows, such as
@@ -401,8 +401,11 @@ result of the independent check. A CSV citation maps to `<table>:<source id>` by
 policy citation maps to `<document>:<line range>`. An XLSX citation, or a file the manifest does
 not name, maps to nothing and is reported as unmapped, never guessed.
 
-Files (2): `evaluation/citations.py` and `evaluation/tests/test_citations.py`. Estimated size:
-about 120 lines.
+The checker takes the file-to-table map as plain data rather than reading the manifest itself,
+so the verifier still depends on nothing the loaders use.
+
+Files (2): `evaluation/citations.py` and `evaluation/tests/test_citations.py`. Size: about 115
+lines.
 
 The step is done when tests show that the EXP-002 citation maps to `exposures:EXP-002` and
 passes, that the snapshot citation maps to `snapshots:SNAP-2026-12-31`, that a policy citation
