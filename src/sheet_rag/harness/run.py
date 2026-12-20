@@ -155,7 +155,7 @@ class _Run:
         self.tool_call = call
         if isinstance(call, NoToolCall):
             return unanswered(self.run_id, Reason.NO_TOOL_APPLIES, self.model_id)
-        result = run_tool(
+        result = await run_tool(
             self.sources.connection,
             call,
             request.user_id,

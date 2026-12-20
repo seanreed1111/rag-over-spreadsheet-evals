@@ -7,7 +7,9 @@ also knows where cited sources live (DuckDB tables and the policy index), so ans
 check that a cited source exists (§13.1 rule 5) without knowing either.
 
 Policy searches and policy sources go to the `PolicyIndex` the caller passes, always explicitly,
-so a run can never search an empty index by accident.
+so a run can never search an empty index by accident. Dispatch is async because a vector or
+hybrid policy search embeds the query with a network call (Step 75); the exposure lookup and a
+BM25 search stay synchronous inside it.
 """
 
 from typing import Final
@@ -24,7 +26,7 @@ SOURCE_EXISTS_SQL: Final = (
 )
 
 
-def run_tool(
+async def run_tool(
     connection: duckdb.DuckDBPyConnection,
     call: LookupExposuresCall | SearchPolicyCall,
     user_id: str,
@@ -34,7 +36,7 @@ def run_tool(
     """Run the tool the call names, as `user_id`."""
     if isinstance(call, LookupExposuresCall):
         return lookup_exposures(connection, call.args, user_id)
-    return policy_index.search(call.args)
+    return await policy_index.find(call.args)
 
 
 def source_exists(

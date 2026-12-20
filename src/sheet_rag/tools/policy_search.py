@@ -131,9 +131,9 @@ class PolicyIndex:
         return [self._chunks[i] for i in ranked if scores[i] > self._min_score]
 
     async def _vector_ranking(self, query: str) -> list[PolicyChunk]:
-        """Every chunk at or above the similarity floor, closest first."""
+        """Every chunk above the similarity floor, closest first (strictly, like BM25's)."""
         if self._vectors is None:  # refused in __init__ for vector and hybrid retrieval
             return []
         index = self._vectors.index
         nearest = index.search(await self._vectors.embed_query(query), len(index))
-        return [chunk for chunk, score in nearest if score >= self._vectors.min_similarity]
+        return [chunk for chunk, score in nearest if score > self._vectors.min_similarity]

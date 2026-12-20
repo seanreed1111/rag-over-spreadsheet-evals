@@ -1,5 +1,7 @@
 """Tests for the tool allowlist and the source lookup."""
 
+import asyncio
+from collections.abc import Sequence
 from datetime import date
 
 import duckdb
@@ -11,11 +13,14 @@ from sheet_rag.contracts.models import (
     Reason,
     SearchPolicyArgs,
     SearchPolicyCall,
+    ToolResult,
 )
+from sheet_rag.sources.policy_loader import load_policies
 from sheet_rag.tests.builders import sample_policies
 from sheet_rag.tools.exposures import lookup_exposures
-from sheet_rag.tools.policy_search import PolicyIndex
+from sheet_rag.tools.policy_search import PolicyIndex, Retrieval, VectorSearch
 from sheet_rag.tools.registry import run_tool, source_exists
+from sheet_rag.tools.vector_index import PolicyVectorIndex
 
 YEAR_END = date(2026, 12, 31)
 NO_DOCUMENTS = PolicyIndex([])  # for calls and lookups that never need a policy
@@ -27,6 +32,15 @@ def policy_index(pytestconfig: pytest.Config) -> PolicyIndex:
     return sample_policies(pytestconfig.rootpath)
 
 
+def _run(
+    connection: duckdb.DuckDBPyConnection,
+    call: LookupExposuresCall | SearchPolicyCall,
+    user_id: str,
+    policy_index: PolicyIndex,
+) -> ToolResult:
+    return asyncio.run(run_tool(connection, call, user_id, policy_index=policy_index))
+
+
 def _exposure_call(counterparty: str) -> LookupExposuresCall:
     args = LookupExposuresArgs(counterparty=counterparty, as_of=YEAR_END)
     return LookupExposuresCall(tool="lookup_exposures", args=args)
@@ -34,27 +48,48 @@ def _exposure_call(counterparty: str) -> LookupExposuresCall:
 
 def test_a_lookup_call_runs_the_exposure_tool(connection: duckdb.DuckDBPyConnection) -> None:
     call = _exposure_call("Acme Corp")
-    result = run_tool(connection, call, "sean", policy_index=NO_DOCUMENTS)
+    result = _run(connection, call, "sean", NO_DOCUMENTS)
     assert result == lookup_exposures(connection, call.args, "sean")
 
 
 def test_the_user_id_reaches_the_tool(connection: duckdb.DuckDBPyConnection) -> None:
     call = _exposure_call("Initech")
-    denied = run_tool(connection, call, "sean", policy_index=NO_DOCUMENTS)
+    denied = _run(connection, call, "sean", NO_DOCUMENTS)
     assert denied.reason is Reason.ACCESS_DENIED
-    assert run_tool(connection, call, "rates_analyst", policy_index=NO_DOCUMENTS).finding == "found"
+    assert _run(connection, call, "rates_analyst", NO_DOCUMENTS).finding == "found"
 
 
 def test_a_policy_call_searches_the_given_index(
     connection: duckdb.DuckDBPyConnection, policy_index: PolicyIndex
 ) -> None:
-    result = run_tool(connection, HAIRCUTS, "sean", policy_index=policy_index)
+    result = _run(connection, HAIRCUTS, "sean", policy_index)
     assert result == policy_index.search(HAIRCUTS.args)
     assert result.finding == "found"
 
 
+def test_a_hybrid_index_embeds_the_query_through_the_registry(
+    connection: duckdb.DuckDBPyConnection, pytestconfig: pytest.Config
+) -> None:
+    chunks = load_policies(pytestconfig.rootpath, "data/policies")
+    queries: list[str] = []
+
+    async def toward_the_first_sentence(query: str) -> Sequence[float]:
+        queries.append(query)
+        return [1.0] + [0.0] * (len(chunks) - 1)
+
+    one_hot = [[1.0 if i == j else 0.0 for i in range(len(chunks))] for j in range(len(chunks))]
+    vectors = VectorSearch(
+        PolicyVectorIndex.build("fake-embed", chunks, one_hot), toward_the_first_sentence
+    )
+    index = PolicyIndex(chunks, retrieval=Retrieval.HYBRID, vectors=vectors)
+    result = _run(connection, HAIRCUTS, "sean", index)
+    assert queries == ["haircuts"]
+    # BM25 finds the haircut sentence; the vector adds the first sentence, POL-001's.
+    assert [evidence.source_id for evidence in result.evidence] == ["POL-003", "POL-001"]
+
+
 def test_an_empty_index_finds_no_passage(connection: duckdb.DuckDBPyConnection) -> None:
-    result = run_tool(connection, HAIRCUTS, "sean", policy_index=NO_DOCUMENTS)
+    result = _run(connection, HAIRCUTS, "sean", NO_DOCUMENTS)
     assert result.finding == "unanswered"
     assert result.reason is Reason.NO_SUPPORTING_PASSAGE
 

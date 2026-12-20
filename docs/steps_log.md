@@ -93,7 +93,7 @@ or dropping tests.
 - [Step 72: `sheet-rag index build`](#step-72-sheet-rag-index-build) (done)
 - [Step 73: Commit the built index](#step-73-commit-the-built-index) (done)
 - [Step 74: Vector and hybrid ranking in the policy index](#step-74-vector-and-hybrid-ranking-in-the-policy-index) (done)
-- [Step 75: Async tool dispatch](#step-75-async-tool-dispatch) (not-started)
+- [Step 75: Async tool dispatch](#step-75-async-tool-dispatch) (done)
 - [Step 76: The `retrieval` setting, wired in and reported](#step-76-the-retrieval-setting-wired-in-and-reported) (not-started)
 - [Step 77: Keep or drop vector search](#step-77-keep-or-drop-vector-search) (not-started)
 - [Step 78: The LLM judge](#step-78-the-llm-judge) (not-started)
@@ -1888,7 +1888,7 @@ vector threshold, `find` with `bm25` matching `search` on every case query, and 
 
 ## Step 75: Async tool dispatch
 
-**Status:** not-started
+**Status:** done
 
 Embedding a query is a network call, so the policy tool cannot stay synchronous. `run_tool`
 becomes async and awaits `PolicyIndex.find`, and the run loop awaits `run_tool`. The exposure
@@ -1899,6 +1899,8 @@ results as before.
 
 Files (3): `tools/registry.py`, `tools/tests/test_registry.py` and `harness/run.py`. Size: about
 60 lines changed.
+
+As built: `run_tool` is async and awaits `PolicyIndex.find`; the run loop awaits it (one line). The registry tests call it through `asyncio.run`, as the run-loop tests do, and a new test sends a policy call to a `hybrid` index through the registry, checking that the query is embedded once and the fused evidence comes back. That test found that a similarity floor of 0.0 with `>=` let every orthogonal chunk into the vector ranking, so `_vector_ranking` now uses a strict `>`, like BM25's threshold (a fourth file, `tools/policy_search.py`, one line). The scripted eval is unchanged: 11/11 on every stage in both formats, parity ok.
 
 The step is done when the registry tests await `run_tool`, a test shows a `hybrid` index called
 through the registry, and the scripted eval still gives 11/11 on every stage in both formats. The
