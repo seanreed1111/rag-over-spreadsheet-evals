@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from sheet_rag.contracts.models import EvalReport, FormatRun, RunRecord
+from sheet_rag.evaluation.citations import CitationChecker
 from sheet_rag.evaluation.report import (
     build_report,
     dataset_hash,
@@ -18,8 +19,13 @@ def _report(tmp_path: Path) -> EvalReport:
     data = tmp_path / "data"
     data.mkdir()
     (data / "a.csv").write_text("x\n1\n", encoding="utf-8")
+    checker = CitationChecker(project_root=tmp_path, table_files={})
     result = score_case(
-        make_case(), RunRecord(answer=failed_answer()), run_format="csv", parse_ok=False
+        make_case(),
+        RunRecord(answer=failed_answer()),
+        run_format="csv",
+        parse_ok=False,
+        citations=checker,
     )
     return build_report(
         FormatRun(format="csv"), [result], project_root=tmp_path, dataset_dirs=[data]

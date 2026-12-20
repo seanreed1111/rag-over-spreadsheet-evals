@@ -11,10 +11,10 @@ from sheet_rag.contracts.models import EvalReport, Status
 # Worked out by hand for the per-case scripts (Step 12). KA-1 to KA-4, KA-6 and X-1 to X-4 get
 # the expected status, reason, value and citations. KA-5 and X-5 route to `search_policy`, whose
 # lesson 3 stub finds no passage, so they fail retrieval, status, reason and citations; their
-# value (none expected) still matches. `citation_verified` still uses the lesson 1 placeholder,
-# which passes only the 5 cases that cite nothing and expect no locations (KA-3, KA-4, KA-6, X-3,
-# X-4). KA-6 expects `failed`, so every case is `completed`. There is no XLSX manifest until
-# lesson 6, so XLSX cases are not run and fail every stage (Decision 18).
+# value (none expected) still matches. `citation_verified` re-reads every citation (Step 14): the
+# 9 cases other than KA-5 and X-5 cite exactly their expected locations, or cite nothing and
+# expect nothing. KA-6 expects `failed`, so every case is `completed`. There is no XLSX manifest
+# until lesson 6, so XLSX cases are not run and fail every stage (Decision 18).
 CSV_COUNTS = {
     "parse": "11/11",
     "route": "11/11",
@@ -23,7 +23,7 @@ CSV_COUNTS = {
     "reason": "9/11",
     "value": "11/11",
     "citations": "9/11",
-    "citation_verified": "5/11",
+    "citation_verified": "9/11",
     "schema_valid": "11/11",
     "completed": "11/11",
 }

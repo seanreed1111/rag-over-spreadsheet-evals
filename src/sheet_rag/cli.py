@@ -25,7 +25,7 @@ from sheet_rag.contracts.models import (
     SourceFormat,
 )
 from sheet_rag.evaluation.cases import load_cases
-from sheet_rag.evaluation.citations import verify_location
+from sheet_rag.evaluation.citations import CitationChecker, verify_location
 from sheet_rag.evaluation.report import build_report, summarize, write_report
 from sheet_rag.evaluation.scoring import score_case, score_not_run
 from sheet_rag.evaluation.scripts import script_for
@@ -38,6 +38,7 @@ from sheet_rag.model.scripted import ScriptedModel
 from sheet_rag.sources.csv_loader import CsvFile, read_csv
 from sheet_rag.sources.detect import detect_format
 from sheet_rag.sources.errors import SourceError
+from sheet_rag.sources.manifest import load_manifest
 
 DEFAULT_SOURCES = Path("sources.toml")
 DEFAULT_XLSX_SOURCES = Path("sources.xlsx.toml")
@@ -154,7 +155,7 @@ def evaluate(
         )
         tables = ingestion.tables if ingestion else None
         results = (
-            _run_and_score(cases, tables, source_format, parse_ok=run.parse_ok)
+            _run_and_score(cases, tables, run, _citation_checker(manifest))
             if tables is not None
             else [
                 score_not_run(case, run_format=source_format, detail="ingestion failed")
@@ -180,14 +181,21 @@ def _read_for_inspection(file: Path, sheet: str | None) -> CsvFile:
 
 
 def _run_and_score(
-    cases: list[Case], tables: ValidatedTables, source_format: SourceFormat, *, parse_ok: bool
+    cases: list[Case], tables: ValidatedTables, run: FormatRun, checker: CitationChecker
 ) -> list[CaseResult]:
     with _eval_database(tables) as connection:
         records = asyncio.run(_run_cases(cases, connection))
     return [
-        score_case(case, record, run_format=source_format, parse_ok=parse_ok)
+        score_case(case, record, run_format=run.format, parse_ok=run.parse_ok, citations=checker)
         for case, record in zip(cases, records, strict=True)
     ]
+
+
+def _citation_checker(manifest_path: Path) -> CitationChecker:
+    """Checks citations against the manifest's files, which are relative to its folder."""
+    manifest = load_manifest(manifest_path)
+    table_files = {spec.file: table for table, spec in manifest.tables.items()}
+    return CitationChecker(project_root=manifest_path.parent, table_files=table_files)
 
 
 async def _run_cases(cases: list[Case], connection: duckdb.DuckDBPyConnection) -> list[RunRecord]:

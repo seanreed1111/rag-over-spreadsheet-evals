@@ -32,7 +32,7 @@ or dropping tests.
 - [Step 11: Skip the runs for a format that did not ingest](#step-11-skip-the-runs-for-a-format-that-did-not-ingest) (done)
 - [Step 12: Per-case model scripts for the eval](#step-12-per-case-model-scripts-for-the-eval) (done)
 - [Step 13: Logical locations for citations](#step-13-logical-locations-for-citations) (done)
-- [Step 14: Score `citation_verified` with the independent check](#step-14-score-citation_verified-with-the-independent-check) (not-started)
+- [Step 14: Score `citation_verified` with the independent check](#step-14-score-citation_verified-with-the-independent-check) (done)
 <!-- toc:end -->
 
 <!--
@@ -414,7 +414,7 @@ citation whose quote does not match its line fails the check. The gate must pass
 
 ## Step 14: Score `citation_verified` with the independent check
 
-**Status:** not-started
+**Status:** done
 
 This step replaces the lesson 1 placeholder for `citation_verified` in `evaluation/scoring.py`.
 `score_case` receives the `CitationChecker` from Step 13. The stage passes when every citation
@@ -423,8 +423,16 @@ passes the independent check and the set of their logical locations equals the c
 case with no citations passes only when it expects no locations. `evaluate` builds the checker
 from each format's manifest.
 
-Files (4): `evaluation/scoring.py`, `evaluation/tests/test_scoring.py`, `cli.py` and
-`tests/test_cli.py`. Estimated size: about 150 lines.
+As built, the checker is a required keyword argument of `score_case`, so no caller can score
+without it; the report test needed a one-line checker too, which made a fifth file. Stages are
+collected by stage and returned in `Stage` order, so `citation_verified` can take the checker
+without breaking the order.
+
+Files (5): `evaluation/scoring.py`, `evaluation/tests/test_scoring.py`, `cli.py`,
+`tests/test_cli.py` and `evaluation/tests/test_report.py`. Size: about 180 lines.
+
+CSV now scores citation_verified 9/11. KA-1 to KA-4, KA-6 and X-1 to X-4 pass every stage; KA-5
+and X-5 wait for the policy tool in lesson 4.
 
 The step is done when tests show that the KA-1 citations pass, that a citation with a wrong quote
 or an unexpected location fails with that named in the detail, and that `evaluate` reports the

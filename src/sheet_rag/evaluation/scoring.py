@@ -2,7 +2,9 @@
 
 A stage the run never reached fails: a run with no routing decision fails `route`, and one that
 neither ran a tool nor routed to `none` fails `retrieval`. The other stages compare the final
-answer with the case, so an empty expectation can be met by an empty answer.
+answer with the case, so an empty expectation can be met by an empty answer. `citation_verified`
+re-reads every citation with the independent checker and compares their logical locations with
+the case's `expected_locations`.
 """
 
 from collections.abc import Callable, Sequence
@@ -21,6 +23,7 @@ from sheet_rag.contracts.models import (
     StageResult,
     Status,
 )
+from sheet_rag.evaluation.citations import CitationChecker
 
 # KA-1's common wrong totals and their causes (§2).
 WRONG_TOTAL_LABELS: Final[dict[Decimal, str]] = {
@@ -33,9 +36,14 @@ UNLABELED: Final = "unlabeled"
 
 
 def score_case(
-    case: Case, record: RunRecord, *, run_format: SourceFormat, parse_ok: bool
+    case: Case,
+    record: RunRecord,
+    *,
+    run_format: SourceFormat,
+    parse_ok: bool,
+    citations: CitationChecker,
 ) -> CaseResult:
-    """Score one run against its case on every stage."""
+    """Score one run against its case on every stage, in stage order."""
     answer = record.answer
     evidence = record.tool_result.evidence if record.tool_result else []
     return CaseResult(
@@ -44,7 +52,7 @@ def score_case(
         answer=answer,
         tool=record.tool_call.tool if record.tool_call else None,
         evidence_source_ids=[item.source_id for item in evidence],
-        stages=[_parse(parse_ok=parse_ok)] + [check(case, record) for check in _CHECKS],
+        stages=_stages(case, record, parse_ok=parse_ok, citations=citations),
         failure_label=failure_label(case, record),
         model_calls=record.model_calls,
         latency_ms=record.latency_ms,
@@ -93,6 +101,18 @@ def failure_label(case: Case, record: RunRecord) -> str | None:
     if value is None:
         return UNLABELED
     return WRONG_TOTAL_LABELS.get(value, UNLABELED)
+
+
+def _stages(
+    case: Case, record: RunRecord, *, parse_ok: bool, citations: CitationChecker
+) -> list[StageResult]:
+    results = [
+        _parse(parse_ok=parse_ok),
+        *(check(case, record) for check in _CHECKS),
+        _citation_verified(case, record, citations),
+    ]
+    by_stage = {result.stage: result for result in results}
+    return [by_stage[stage] for stage in Stage]
 
 
 def _parse(*, parse_ok: bool) -> StageResult:
@@ -159,16 +179,19 @@ def _citations(case: Case, record: RunRecord) -> StageResult:
     )
 
 
-def _citation_verified(case: Case, record: RunRecord) -> StageResult:
-    # Lesson 1 has no citation verifier yet (it arrives with lesson 2), so no citation can be
-    # verified: the stage passes only when nothing is cited and nothing is expected.
-    if record.answer.citations:
-        return StageResult(
-            stage=Stage.CITATION_VERIFIED, passed=False, detail="no citation verifier yet"
-        )
-    passed = not case.expected_locations
-    detail = "" if passed else f"expected locations {case.expected_locations}"
-    return StageResult(stage=Stage.CITATION_VERIFIED, passed=passed, detail=detail)
+def _citation_verified(case: Case, record: RunRecord, checker: CitationChecker) -> StageResult:
+    reports = [checker.check(citation) for citation in record.answer.citations]
+    problems = [f"{r.check.label}: {r.check.detail}" for r in reports if not r.check.passed]
+    problems += [f"{r.source_id}: no logical location" for r in reports if r.logical is None]
+    found = {r.logical for r in reports if r.logical is not None}
+    expected = set(case.expected_locations)
+    if missing := sorted(expected - found):
+        problems.append(f"missing locations {missing}")
+    if extra := sorted(found - expected):
+        problems.append(f"unexpected locations {extra}")
+    return StageResult(
+        stage=Stage.CITATION_VERIFIED, passed=not problems, detail="; ".join(problems)
+    )
 
 
 def _schema_valid(_case: Case, record: RunRecord) -> StageResult:
@@ -189,7 +212,6 @@ _CHECKS: Final[tuple[Callable[[Case, RunRecord], StageResult], ...]] = (
     _reason,
     _value,
     _citations,
-    _citation_verified,
     _schema_valid,
     _completed,
 )
