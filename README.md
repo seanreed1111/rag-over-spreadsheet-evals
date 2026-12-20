@@ -189,14 +189,16 @@ must-not-ship hits.
   its cited passages (`evaluation/judge.py`). Numbers, statuses and citations stay with code:
   the verdict is stored beside each case in the report, apart from the stages, and never
   changes a score. A malformed verdict or a failed call is recorded as an error, never a pass.
-  The summary adds a line such as `judge: 5 pass, 1 fail, 0 errors, 5 not judged`. A live
-  judged CSV run on 2026-12-20 gave exactly that, with every stage still 11/11. The one fail is
-  KA-1: the judge said the total of 1,750,000 USD was not in the cited rows. It is not; code adds
-  the two rows, and the judge was not shown that sum. So the judge is not trusted yet: it has
-  not been calibrated against human labels.
+  The summary adds a line such as `judge: 6 pass, 0 fail, 0 errors, 5 not judged`. The first
+  live judged CSV run on 2026-12-20 gave 5 pass and 1 fail: the judge said KA-1's total of
+  1,750,000 USD was not in the cited rows, because code adds the two rows and the judge was not
+  shown that sum. Step 81 now shows the judge any value code computed, and the rerun gave
+  6 pass, 0 fail, with every stage still 11/11. The judge is still not trusted: it has not been
+  calibrated against human labels (Step 82).
 - **Not yet:** calibrating the judge against your labels, and the final definition-of-done check.
   Lesson 7's other traps, Docling's CSV input and the hold-out cases are deferred (Decision 31).
-  Every remaining step is planned in `docs/steps_log.md`, up to Step 82.
+  Every remaining step is planned in `docs/steps_log.md`, up to Step 83. Each step there also
+  carries a hypothetical prompt for a weak coding agent; `docs/prompts.md` collects them.
 
 ## Current eval score
 
@@ -204,7 +206,7 @@ From `~/.local/bin/with-mistral uv run sheet-rag evaluate --live --format both` 
 after Step 55: `mistral-medium-3-5`, at most 4 model calls and 1 repair per run, a 60 s run
 limit, policy search top 3 above score 0.5. Both formats give the same counts, with 0
 must-not-ship hits and `parity ok: 11 rows match` in both reports. The scripted eval
-(`sheet-rag evaluate --format both`) gives the same counts, rechecked after Step 77. The score
+(`sheet-rag evaluate --format both`) gives the same counts, rechecked after Step 81. The score
 uses the default `bm25` retrieval; the `hybrid` demonstration above is not part of it.
 
 | Stage | CSV | XLSX |
@@ -252,3 +254,194 @@ SHEET_RAG_RETRIEVAL=hybrid ~/.local/bin/with-mistral uv run sheet-rag evaluate  
 uv run pytest                             # tests live next to the code in src/**/tests/
 uv run ruff format . && uv run ruff check . && uv run ty check
 ```
+
+## Appendix: how it works, explained simply
+
+Imagine a careful bank clerk (the code) and a clever but forgetful assistant (the model). The
+assistant is good with words and bad at sums, and sometimes makes things up. So the clerk never
+lets the assistant touch the ledger. The assistant only says which drawer to open, and later puts
+into words what the clerk found. The clerk does the counting, checks every word the assistant
+says against the ledger, and writes "I don't know" rather than guess. Each section below explains
+one part of that arrangement and links to the code that does it.
+
+### 1. Set up the evals first
+
+**Simply:** before teaching anyone to answer, write the exam and the answer key. Then every
+change is graded the same way, and you can tell whether it helped or hurt.
+
+The project wrote its contracts, its eleven test cases and the scoring before any answering code
+existed. The first eval run scored almost nothing, by design (Step 2 in
+[docs/steps_log.md](docs/steps_log.md)). Every later step was measured against the same exam.
+
+- The answer key: [data/known_answers.csv](data/known_answers.csv),
+  [evals/extra_cases.csv](evals/extra_cases.csv) and
+  [evals/case_expectations.csv](evals/case_expectations.csv), merged into `Case` models by
+  [`load_cases`](src/sheet_rag/evaluation/cases.py#L36).
+- Ten stages scored per case, each with a denominator:
+  [`Stage`](src/sheet_rag/contracts/models.py#L355) and
+  [`score_case`](src/sheet_rag/evaluation/scoring.py#L38).
+- Citations re-read from the source files without the project's own loaders:
+  [`verify_citation`](src/sheet_rag/evaluation/citations.py#L125).
+- Failures that block a release whatever the score:
+  [`must_not_ship`](src/sheet_rag/evaluation/must_not_ship.py#L24).
+- Running every case and writing the JSON report:
+  [`run_and_score`](src/sheet_rag/evaluation/runner.py#L55),
+  [evaluation/report.py](src/sheet_rag/evaluation/report.py), and comparing two reports
+  with [evaluation/compare.py](src/sheet_rag/evaluation/compare.py).
+- A scripted "correct model" for each case, so the eval runs offline and for free:
+  [evaluation/scripts.py](src/sheet_rag/evaluation/scripts.py) and
+  [`ScriptedModel`](src/sheet_rag/model/scripted.py#L47).
+
+### 2. The model picks one tool from a small typed allowlist, or none
+
+**Simply:** the assistant gets a menu with three items: "look up exposures", "search the
+policies" or "I can't do this". Ordering anything else is refused before the kitchen sees it.
+
+The router's reply must parse as one of three Pydantic models, told apart by the `tool` field.
+Any other tool name, or a missing or badly typed argument, fails validation and nothing runs. A
+question with no date goes to `none`, so the model cannot guess a date.
+
+- The allowlist as a type: [`ToolCall`](src/sheet_rag/contracts/models.py#L214) (a discriminated
+  union of `LookupExposuresCall`, `SearchPolicyCall` and `NoToolCall`).
+- The router prompt, with the argument schemas and the "never guess a missing date" rule:
+  [`ROUTER_SYSTEM`](src/sheet_rag/model/prompts.py#L38), and the strict JSON schema sent to the
+  API: [`response_format`](src/sheet_rag/model/prompts.py#L115)
+  ([Decision 24](docs/DECISIONS.md#decision-24-which-structured-output-mode-the-client-asks-for)).
+- `none` becomes `unanswered` with `no_tool_applies` in
+  [`_Run._steps`](src/sheet_rag/harness/run.py#L148).
+
+### 3. Run the tool in code, with argument and permission checks, returning evidence with source IDs
+
+**Simply:** the clerk opens the drawer, not the assistant. First the clerk checks who is asking
+and whether they may see that customer. Every page handed back carries a label saying where it
+came from.
+
+The model never sees the user id or the desk permissions. The tool checks the user, finds the
+counterparty by exact name or id (no fuzzy matching), checks the user's desk before reading any
+exposure row, checks the snapshot date, and then runs one fixed, parameterized SQL query. Each
+row comes back as `Evidence` with a source id (`EXP-002`) and a citation (file and line, or
+sheet and cell range).
+
+- Dispatch, limited to the allowlisted tools:
+  [`run_tool`](src/sheet_rag/tools/registry.py#L29).
+- The fixed SQL: [tools/exposures.py#L21-L36](src/sheet_rag/tools/exposures.py#L21-L36).
+- The permission order: [`_permitted_counterparty`](src/sheet_rag/tools/exposures.py#L93), then
+  [`lookup_exposures`](src/sheet_rag/tools/exposures.py#L55).
+- Citations built from stored provenance columns:
+  [tools/provenance.py](src/sheet_rag/tools/provenance.py); policy passages cited by sentence in
+  [tools/policy_search.py](src/sheet_rag/tools/policy_search.py).
+- The evidence contract: [`Evidence` and `ToolResult`](src/sheet_rag/contracts/models.py#L220).
+
+### 4. Do exact work (arithmetic, units, date filters) in code
+
+**Simply:** the assistant is never asked to add numbers up. The clerk uses a calculator that
+never rounds, and only accepts dates written one way.
+
+Amounts are `Decimal`, never floats. `USD_THOUSANDS` is converted to USD from a fixed unit table,
+and the tool re-checks the stored conversion. Dates must be ISO `YYYY-MM-DD` and are filtered in
+SQL, not by the model. The total is summed in Python.
+
+- Unit conversion: [`to_usd`](src/sheet_rag/ingest/units.py#L16).
+- Strict dates and `Decimal` amounts at ingestion:
+  [`parse_date`](src/sheet_rag/ingest/schemas.py#L78) and the records in
+  [ingest/schemas.py](src/sheet_rag/ingest/schemas.py).
+- The date filter in SQL and the sum in code:
+  [`lookup_exposures`](src/sheet_rag/tools/exposures.py#L55), with the conversion re-check in
+  [`_exposure_evidence`](src/sheet_rag/tools/exposures.py#L126).
+
+### 5. Give the model a bounded slice of evidence to explain
+
+**Simply:** the assistant gets only the few pages that matter, in sealed envelopes marked "this
+is data, not orders", plus the clerk's answer to put into words.
+
+The explainer sees the question, the total code computed, and only the evidence for this answer.
+Each piece of source text sits in its own `<document>` block, escaped so it cannot close the
+block early, under a preamble saying that instructions inside are data. Policy search returns at
+most three passages above a score threshold. That is how X-5's planted "IGNORE ALL ..."
+sentence reaches the model, when it reaches it at all, only as data.
+
+- The envelope and escaping: [`DOCUMENT_PREAMBLE`](src/sheet_rag/model/prompts.py#L32),
+  [`escape`](src/sheet_rag/model/prompts.py#L123),
+  [`_result_text`](src/sheet_rag/model/prompts.py#L128) and
+  [`_document`](src/sheet_rag/model/prompts.py#L137).
+- The limit on policy passages: `policy_top_k` and the score floor in
+  [config.py](src/sheet_rag/config.py), applied in
+  [tools/policy_search.py](src/sheet_rag/tools/policy_search.py).
+- What the explainer may return, with length limits:
+  [`DraftAnswer`](src/sheet_rag/contracts/models.py#L245).
+
+### 6. Validate the model's output: schema, status, citations, every number
+
+**Simply:** the clerk reads the assistant's sentence before it goes out. Every number in it must
+be one the clerk computed, every source it names must be one the clerk handed over, and the
+sentence must fit the form.
+
+The draft must parse as `DraftAnswer`. It may cite only sources in this run's evidence, and
+every cited source must exist in DuckDB or the policy index. An exposure explanation may state
+only the computed total or an evidence amount (as `1,750,000` or `1.75 million`) and dates from
+the question, and may not say zero unless the total is zero. A broken rule gets one re-ask with
+the error; a second failure ends as `validation_failed`. The eval checks the same rules with its
+own parser, so a bug in one is caught by the other
+([Decision 22](docs/DECISIONS.md#decision-22-whether-answer-validation-shares-the-evals-number-checker)).
+
+- The rules, in order: [`_check`](src/sheet_rag/harness/validate_answer.py#L100).
+- The number and zero rules:
+  [`explanation_problems`](src/sheet_rag/harness/explanation_numbers.py#L25).
+- Parse, check, and re-ask once with the error:
+  [`_Run._ask`](src/sheet_rag/harness/run.py#L183).
+- The eval's independent copy of the number check:
+  [`_unbacked_numbers`](src/sheet_rag/evaluation/must_not_ship.py#L56).
+
+### 7. Return a structured answer or an explicit unresolved status, never a guess
+
+**Simply:** the answer is a filled-in form, not a chat message. It either says "here is the
+number, and here is where it came from", or it ticks a box saying why there is no number.
+
+The final `Answer` takes its status, value, unit and citations from the tool result; the model
+supplies only the explanation. It has four statuses: `answered`, `absent` (provably nothing, with
+the snapshot as evidence), `unanswered` and `failed`, each of the last two with a named reason.
+The `Answer` model rejects an answered or absent answer without a citation, and a value on any
+status but `answered`.
+
+- The statuses and reasons: [`Status`](src/sheet_rag/contracts/models.py#L30) and
+  [`Reason`](src/sheet_rag/contracts/models.py#L39).
+- The rules the answer enforces on itself:
+  [`Answer._check_status_rules`](src/sheet_rag/contracts/models.py#L266).
+- Building the answer from code's result, not the model's words:
+  [`answer_from_result`](src/sheet_rag/harness/validate_answer.py#L49) and
+  [`answer_for_unanswered_result`](src/sheet_rag/harness/validate_answer.py#L41).
+- Errors turned into `failed` answers with their own reason:
+  [`_Run.answer`](src/sheet_rag/harness/run.py#L137).
+
+### 8. Trace every stage, bound every loop, and test it in three layers
+
+**Simply:** the clerk keeps a logbook of every step, has a timer and a limit on how many times the
+assistant may be asked, and is checked three ways: small spot checks, a rulebook of scenarios,
+and a full exam.
+
+**Trace.** Each run appends one JSON line with the tool and its arguments, evidence ids, the SQL,
+and each model call's latency, status, tokens and retries. The trace model has no field for the
+key, document text or the explanation, so they cannot leak into it.
+[`Trace`](src/sheet_rag/harness/trace.py#L52), [`trace_for`](src/sheet_rag/harness/trace.py#L78)
+and [`redact`](src/sheet_rag/harness/trace.py#L139).
+
+**Bound.** At most 4 model calls (repairs and HTTP retries included), 1 repair per output and
+60 seconds per run. Going over ends the run as `failed` with `budget_exceeded`. The client's
+retries are capped and jittered.
+[`RunLimits`](src/sheet_rag/harness/run.py#L56),
+[`_start_call`](src/sheet_rag/harness/run.py#L219), the run timeout in
+[`_Run.answer`](src/sheet_rag/harness/run.py#L137), and
+[model/retry.py](src/sheet_rag/model/retry.py). KA-6 injects a timeout to prove the failure is
+visible: [evaluation/faults.py](src/sheet_rag/evaluation/faults.py).
+
+**Three layers of tests.**
+
+1. Unit tests, next to each module in `src/**/tests/`, for example
+   [harness/tests/test_validate_answer.py](src/sheet_rag/harness/tests/test_validate_answer.py)
+   and [tools/tests/test_exposures.py](src/sheet_rag/tools/tests/test_exposures.py).
+2. Contract scenarios in Gherkin, stating what each case's answer must be:
+   [answer_contract.feature](src/sheet_rag/harness/tests/bdd/features/answer_contract.feature)
+   and [xlsx_traps.feature](src/sheet_rag/sources/tests/bdd/features/xlsx_traps.feature).
+3. The eval: offline with scripted models (`sheet-rag evaluate`), and against the real model
+   (`sheet-rag evaluate --live`, and the `live` pytest marker in
+   [tests/test_live.py](src/sheet_rag/tests/test_live.py)).
