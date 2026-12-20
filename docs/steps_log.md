@@ -41,6 +41,9 @@ or dropping tests.
 - [Step 20: Verify policy citations independently](#step-20-verify-policy-citations-independently) (done)
 - [Step 21: One logical location per cited policy document](#step-21-one-logical-location-per-cited-policy-document) (done)
 - [Step 22: Evaluate with the real policy index](#step-22-evaluate-with-the-real-policy-index) (done)
+- [Step 23: Explanation number checks](#step-23-explanation-number-checks) (not-started)
+- [Step 24: Rules 2 and 3 in answer validation, with one repair](#step-24-rules-2-and-3-in-answer-validation-with-one-repair) (not-started)
+- [Step 25: Remove the policy stub and the registry's empty-index default](#step-25-remove-the-policy-stub-and-the-registrys-empty-index-default) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -689,3 +692,66 @@ After these steps, lesson 4 still needs the §13.1 number and zero checks in ans
 (its exit check rejects a scripted explainer that reports 0 for KA-1), the explainer's delimited
 evidence, which arrives with the real model's prompt, and the removal of the stub and the
 empty-index defaults once every caller passes the real index.
+
+## Step 23: Explanation number checks
+
+**Status:** not-started
+
+This step adds the checks behind section 13.1 rules 2 and 3 as a module of their own,
+`harness/explanation_numbers.py`, with no knowledge of the run loop. It finds the numbers in an
+explanation, reading `1750000`, `1,750,000` and `1.75 million` as the same number and leaving
+out source ids such as `EXP-002` and ISO dates, which are checked on their own. Rule 2 reports
+every number that is neither the computed total nor an evidence amount, and every date that the
+question does not give. Rule 3 reports a stated zero, as the digit `0` or the word `zero` or
+`nil`, unless the computed total is zero. "No exposure rows" is not a stated zero: an absent
+answer is not a value of 0. The run gets its own parser rather than sharing the eval's
+([Decision 22](DECISIONS.md#decision-22-whether-answer-validation-shares-the-evals-number-checker)).
+
+Files (2): `harness/explanation_numbers.py` and `harness/tests/test_explanation_numbers.py`.
+Size: about 150 lines.
+
+The step is done when tests show that the KA-1, KA-2, X-1 and X-2 scripted explanations pass,
+that the three formats of 1,750,000 are allowed, that `1.6 million`, an undated `0`, the word
+`zero` and a date the question does not give are each reported with the rule that caught them,
+that a zero total allows a stated zero, and that source ids are not read as numbers. The gate
+must pass.
+
+## Step 24: Rules 2 and 3 in answer validation, with one repair
+
+**Status:** not-started
+
+This step applies Step 23's checks to every exposure answer. `validate_answer.py` gets
+`explanation_problem(result, draft, question)`, which gives the first broken rule or `None`, and
+`answer_from_result` takes the question and runs it with the other rules, so a caller that skips
+the run loop still cannot build an answer that breaks them. In `harness/run.py` the explainer's
+output is parsed and then checked, and a broken rule gets the one re-ask that section 13.1 asks
+for ("repair once, then `failed`"), with the rule as the repair's error. When the re-ask still
+breaks a rule, the answer is `failed` with `validation_failed` naming the rule, not
+`invalid_model_output`, and `schema_valid` stays true, because the output was valid JSON.
+
+Files (4): `harness/validate_answer.py`, `harness/run.py`,
+`harness/tests/test_validate_answer.py` and `harness/tests/test_run.py`. Size: about 140 lines.
+
+The step is done when tests show the lesson 4 exit check: a scripted explainer that reports 0
+for KA-1 twice gives `failed` with `validation_failed` and rule 3; one that says 1.6 million and
+then corrects itself gives KA-1 answered with three model calls; policy answers (KA-5's
+"1,000") are not checked; and `evaluate --format csv` still scores 11/11 on every stage. The
+gate must pass.
+
+## Step 25: Remove the policy stub and the registry's empty-index default
+
+**Status:** not-started
+
+Every caller of the registry now has a real index to pass, so this step removes the scaffolding
+from Steps 18 and 19. The module-level `search_policy` stub goes from `tools/policy_search.py`
+with its test, and `run_tool` and `source_exists` in `tools/registry.py` take `policy_index` as a
+required keyword. `NO_POLICIES` stays for now, because `run_question` still uses it as its
+default; removing that default touches the run loop's tests, the BDD steps and the
+must-not-ship tests, so it is its own step.
+
+Files (4): `tools/policy_search.py`, `tools/tests/test_policy_search.py`, `tools/registry.py`
+and `tools/tests/test_registry.py`. Size: about 40 lines.
+
+The step is done when no code calls the stub, `run_tool` and `source_exists` cannot be called
+without an index, the registry tests pass an index explicitly (an empty one where a test means
+"no documents"), and the gate passes.

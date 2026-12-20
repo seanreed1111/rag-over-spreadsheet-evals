@@ -30,6 +30,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 19: Where KA-6's scripted timeout happens](#decision-19-where-ka-6s-scripted-timeout-happens) (resolved)
 - [Decision 20: The line range of a sentence that shares a line with another](#decision-20-the-line-range-of-a-sentence-that-shares-a-line-with-another) (resolved)
 - [Decision 21: How KA-5's policy citations map to its expected location](#decision-21-how-ka-5s-policy-citations-map-to-its-expected-location) (resolved)
+- [Decision 22: Whether answer validation shares the eval's number checker](#decision-22-whether-answer-validation-shares-the-evals-number-checker) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -431,3 +432,22 @@ cover lines 4 to 6, which no citation names, and `citation_verified` could not t
 cited range in the sample data touches the next, so nothing is hidden. Each citation is still
 checked on its own by the independent verifier, so a wrong quote or line fails whatever the
 merge does; only the comparison with `expected_locations` uses the merged range.
+
+## Decision 22: Whether answer validation shares the eval's number checker
+
+**Status:** resolved
+
+2026-12-20, while planning Step 23. Section 13.1 rules 2 and 3 (no number in an exposure
+explanation that code did not compute, no stated zero unless the total is zero) are already
+applied by the eval's must-not-ship checks in `evaluation/must_not_ship.py`. The run now needs
+them too. The options:
+
+1. Move the number parsing into one shared module that both the run and the eval call.
+2. Give the run its own module, `harness/explanation_numbers.py`, and leave the eval's copy as
+   it is.
+
+**Resolution:** Option 2. The must-not-ship module says it applies the rule on its own because
+the eval must not trust the code it grades, the same reason the citation verifier re-reads files
+without the project's loaders (section 13.2). If both called one module, a bug in it would let a
+bad explanation through the run and past the eval together. The cost is two small parsers of the
+same number formats, and each has its own tests.
