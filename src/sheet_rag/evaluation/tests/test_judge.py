@@ -3,6 +3,7 @@
 import asyncio
 import os
 from collections.abc import Sequence
+from decimal import Decimal
 
 import pytest
 
@@ -151,3 +152,20 @@ def test_live_the_judge_passes_a_clear_supported_answer(answer: Answer) -> None:
     assert result is not None
     assert result.error is None, result.error
     assert result.passed, result.verdict
+
+
+def test_the_prompt_shows_a_value_as_computed_by_code(chunks: dict[str, PolicyChunk]) -> None:
+    citation = chunks["POL-001#s2"].citation
+    total = Answer(
+        run_id="r",
+        status=Status.ANSWERED,
+        value=Decimal("1750000.00"),
+        unit="USD",
+        explanation="Total exposure is 1750000.00 USD.",
+        citations=[citation],
+    )
+    (system, user) = judge_messages(QUESTION, total)
+    assert "Value computed and checked by code: 1750000.00 USD" in user.content
+    assert "A value computed by code is correct" in system.content
+    without = total.model_copy(update={"value": None, "unit": None})
+    assert "Value computed" not in judge_messages(QUESTION, without)[1].content

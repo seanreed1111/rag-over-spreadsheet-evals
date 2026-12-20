@@ -99,7 +99,7 @@ or dropping tests.
 - [Step 78: Keep or drop vector search](#step-78-keep-or-drop-vector-search) (not-started)
 - [Step 79: The LLM judge](#step-79-the-llm-judge) (done)
 - [Step 80: The judge in the eval](#step-80-the-judge-in-the-eval) (done)
-- [Step 81: The judge sees the value code computed](#step-81-the-judge-sees-the-value-code-computed) (not-started)
+- [Step 81: The judge sees the value code computed](#step-81-the-judge-sees-the-value-code-computed) (done)
 - [Step 82: Calibrating the judge against your labels](#step-82-calibrating-the-judge-against-your-labels) (not-started)
 - [Step 83: Definition of done](#step-83-definition-of-done) (not-started)
 <!-- toc:end -->
@@ -2018,7 +2018,7 @@ README. The gate must pass.
 
 ## Step 81: The judge sees the value code computed
 
-**Status:** not-started
+**Status:** done
 
 Found in Step 80's live run: the judge failed KA-1 because its explanation states a total,
 1,750,000 USD, that is in none of the cited rows. Code adds the two rows, but the judge was
@@ -2028,6 +2028,8 @@ checked by code (as the explainer prompt already does with "Total computed by co
 rubric says such a value is correct, so the judge grades only how the explanation uses it.
 
 Files (2): `evaluation/judge.py` and `evaluation/tests/test_judge.py`. Size: about 30 lines.
+
+As built: when the answer has a value, `judge_messages` adds "Value computed and checked by code: 1750000.00 USD" after the status line. Rubric item 3 now reads "claims nothing beyond the cited passages and the value computed by code", and a new sentence says such a value is correct even when no single passage shows it. One new test checks the line with a value and without one. The live judged CSV run was repeated on 2026-12-20: every stage 11/11, 0 must-not-ship hits, and "judge: 6 pass, 0 fail, 0 errors, 5 not judged"; KA-1 now passes. `sheet-rag report` on the bm25 run and this one shows no changes. The live judge test still passes. The README is updated in the next README commit; while this step ran it held someone else's uncommitted appendix, so it was left alone.
 
 The step is done when a test shows the value line in the prompt for an answer with a value and
 not for one without, and a live judged run is repeated to see whether KA-1 now passes. The gate
