@@ -56,7 +56,7 @@ or dropping tests.
 - [Step 35: Traces, with redaction](#step-35-traces-with-redaction) (done)
 - [Step 36: The `ask` command](#step-36-the-ask-command) (done)
 - [Step 37: KA-6's fault in a live run](#step-37-ka-6s-fault-in-a-live-run) (done)
-- [Step 38: The eval runner, out of the CLI](#step-38-the-eval-runner-out-of-the-cli) (not-started)
+- [Step 38: The eval runner, out of the CLI](#step-38-the-eval-runner-out-of-the-cli) (done)
 - [Step 39: `evaluate --live`](#step-39-evaluate---live) (not-started)
 - [Step 40: Live tests and the first real eval report](#step-40-live-tests-and-the-first-real-eval-report) (not-started)
 <!-- toc:end -->
@@ -1055,7 +1055,7 @@ with `model_timeout`, and no fault returning the model itself. The gate must pas
 
 ## Step 38: The eval runner, out of the CLI
 
-**Status:** not-started
+**Status:** done
 
 `cli.py` is 323 lines, and `--live` would take it past the 350 that Step 36 set as the point to
 split. This step moves the eval helpers (running the cases, scoring them, collecting
@@ -1067,6 +1067,8 @@ built with the settings' `policy_top_k` and `policy_min_score`, which nothing pa
 
 Files (3): `cli.py`, `evaluation/runner.py` and `evaluation/tests/test_runner.py`. Size: about
 230 lines, most of it moved.
+
+As built: `evaluation/runner.py` holds `run_and_score`, `policy_index`, `citation_checker` and `eval_database`. `run_and_score` is async, so a live run can open one `MistralClient` around it and pass `model_for`, and it takes a `LoadedFormat` (the format's run, tables, policy index and citation checker) to keep its arguments few. Both `evaluate` and `ask` now build the policy index with the settings' `policy_top_k` and `policy_min_score`, and `evaluate` passes the settings' run limits; the defaults are the values used before, so the scores do not change. `cli.py` went from 323 to 265 lines. The CSV eval is still 11/11 with no must-not-ship hits.
 
 The step is done when tests of the runner show the scripted models giving the eleven expected
 results with no must-not-ship hits, the `model_for` function called once per case, and the

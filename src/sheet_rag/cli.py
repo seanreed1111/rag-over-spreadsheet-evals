@@ -4,9 +4,6 @@ Commands (ingest, inspect, ask, evaluate, fixtures, report) are added lesson by 
 """
 
 import asyncio
-import tempfile
-from collections.abc import Generator
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -20,34 +17,34 @@ from pydantic import SecretStr
 from sheet_rag.config import Settings
 from sheet_rag.contracts.models import (
     Case,
-    CaseResult,
     FormatRun,
     Request,
     RunRecord,
     SourceFormat,
 )
 from sheet_rag.evaluation.cases import load_cases
-from sheet_rag.evaluation.citations import CitationChecker, verify_location
-from sheet_rag.evaluation.must_not_ship import must_not_ship
+from sheet_rag.evaluation.citations import verify_location
 from sheet_rag.evaluation.report import build_report, summarize, write_report
-from sheet_rag.evaluation.scoring import score_case, score_not_run
+from sheet_rag.evaluation.runner import (
+    LoadedFormat,
+    citation_checker,
+    policy_index,
+    run_and_score,
+)
+from sheet_rag.evaluation.scoring import score_not_run
 from sheet_rag.evaluation.scripts import script_for
 from sheet_rag.harness.run import run_question
 from sheet_rag.harness.trace import trace_for, write_raw_outputs, write_trace
 from sheet_rag.ingest.pipeline import ingest as run_ingestion
 from sheet_rag.ingest.report import summarize_ingestion, write_ingestion_report
 from sheet_rag.ingest.store import IngestionRunRow, log_failed_run, store_tables
-from sheet_rag.ingest.validate import ValidatedTables
 from sheet_rag.mistral_settings import require_mistral_key
 from sheet_rag.model.client import ClientConfig, MistralClient
 from sheet_rag.model.scripted import ScriptedModel
 from sheet_rag.sources.csv_loader import CsvFile, read_csv
 from sheet_rag.sources.detect import detect_format
 from sheet_rag.sources.errors import SourceError
-from sheet_rag.sources.manifest import load_manifest
-from sheet_rag.sources.policy_loader import load_policies
 from sheet_rag.tools.policy_search import PolicyIndex
-from sheet_rag.tools.registry import source_exists
 
 DEFAULT_SOURCES = Path("sources.toml")
 DEFAULT_XLSX_SOURCES = Path("sources.xlsx.toml")
@@ -157,7 +154,7 @@ def ask(
         typer.echo(f"no database at {settings.duckdb_path}: run `sheet-rag ingest` first", err=True)
         raise typer.Exit(code=1)
     request = Request(question=question, user_id=user)
-    policies = _policy_index(sources or settings.sources)
+    policies = _policies(sources or settings.sources, settings)
     with duckdb.connect(str(settings.duckdb_path), read_only=True) as connection:
         run = asyncio.run(_ask_mistral(request, api_key, settings, connection, policies))
     trace_path = write_trace(trace_for(run, request, at=datetime.now(tz=UTC)), settings.traces_dir)
@@ -181,6 +178,7 @@ def evaluate(
 
     Exits with code 1 when any format has a must-not-ship hit, whatever the stage scores.
     """
+    settings = Settings()
     cases = load_cases(
         root / "data/known_answers.csv",
         root / "evals/extra_cases.csv",
@@ -201,9 +199,11 @@ def evaluate(
         )
         tables = ingestion.tables if ingestion else None
         if tables is not None:
-            policies = _policy_index(manifest)
-            checker = _citation_checker(manifest)
-            results, hits = _run_and_score(cases, tables, policies, run, checker)
+            loaded = LoadedFormat(
+                run, tables, _policies(manifest, settings), citation_checker(manifest)
+            )
+            scored = run_and_score(cases, loaded, model_for=_scripted, limits=settings.run_limits())
+            results, hits = asyncio.run(scored)
         else:
             # A format that was not run shipped no answers, so it has nothing to check.
             results = [
@@ -236,45 +236,6 @@ def _read_for_inspection(file: Path, sheet: str | None) -> CsvFile:
     return read_csv(file, str(file))
 
 
-def _run_and_score(
-    cases: list[Case],
-    tables: ValidatedTables,
-    policies: PolicyIndex,
-    run: FormatRun,
-    checker: CitationChecker,
-) -> tuple[list[CaseResult], list[str]]:
-    """Each case's scored result, and the must-not-ship hits across all of them."""
-    with _eval_database(tables) as connection:
-        records = asyncio.run(_run_cases(cases, connection, policies))
-
-        def indexed(source_id: str) -> bool:
-            return source_exists(connection, source_id, policy_index=policies)
-
-        hits = [
-            hit
-            for case, record in zip(cases, records, strict=True)
-            for hit in must_not_ship(case, record, source_exists=indexed)
-        ]
-    results = [
-        score_case(case, record, run_format=run.format, parse_ok=run.parse_ok, citations=checker)
-        for case, record in zip(cases, records, strict=True)
-    ]
-    return results, hits
-
-
-def _policy_index(manifest_path: Path) -> PolicyIndex:
-    """The policy documents the manifest names, indexed for search."""
-    manifest = load_manifest(manifest_path)
-    return PolicyIndex(load_policies(manifest_path.parent, manifest.policies.dir))
-
-
-def _citation_checker(manifest_path: Path) -> CitationChecker:
-    """Checks citations against the manifest's files, which are relative to its folder."""
-    manifest = load_manifest(manifest_path)
-    table_files = {spec.file: table for table, spec in manifest.tables.items()}
-    return CitationChecker(project_root=manifest_path.parent, table_files=table_files)
-
-
 async def _ask_mistral(
     request: Request,
     api_key: SecretStr,
@@ -294,29 +255,11 @@ async def _ask_mistral(
         return await run
 
 
-async def _run_cases(
-    cases: list[Case], connection: duckdb.DuckDBPyConnection, policies: PolicyIndex
-) -> list[RunRecord]:
-    records: list[RunRecord] = []
-    for case in cases:
-        request = Request(question=case.question, user_id=case.user_id)
-        model = ScriptedModel(script_for(case))
-        run = run_question(request, model=model, connection=connection, policy_index=policies)
-        records.append(await run)
-    return records
+def _scripted(case: Case) -> ScriptedModel:
+    """The case's per-case script, played back."""
+    return ScriptedModel(script_for(case))
 
 
-@contextmanager
-def _eval_database(tables: ValidatedTables) -> Generator[duckdb.DuckDBPyConnection]:
-    """A read-only connection to a temporary database holding the format's tables."""
-    with tempfile.TemporaryDirectory(prefix="sheet-rag-eval-") as folder:
-        db_path = Path(folder) / "eval.duckdb"
-        run = IngestionRunRow(
-            run_id=uuid4().hex,
-            started_at=datetime.now(tz=UTC),
-            manifest="evaluate",
-            report_path=None,
-        )
-        store_tables(db_path, tables, run)
-        with duckdb.connect(str(db_path), read_only=True) as connection:
-            yield connection
+def _policies(manifest: Path, settings: Settings) -> PolicyIndex:
+    """The manifest's policy index, searched with the settings' limits."""
+    return policy_index(manifest, top_k=settings.policy_top_k, min_score=settings.policy_min_score)
