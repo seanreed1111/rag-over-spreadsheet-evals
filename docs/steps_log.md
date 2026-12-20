@@ -75,24 +75,25 @@ or dropping tests.
 - [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (done)
 - [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (done)
 - [Step 56: The `report` command](#step-56-the-report-command) (done)
-- [Step 57: The trap harness and `typed_cells.xlsx`](#step-57-the-trap-harness-and-typed_cellsxlsx) (not-started)
-- [Step 58: Header offsets: `offset_header.xlsx` and `merged_title.xlsx`](#step-58-header-offsets-offset_headerxlsx-and-merged_titlexlsx) (not-started)
-- [Step 59: Two tables on one sheet: `two_tables.xlsx`](#step-59-two-tables-on-one-sheet-two_tablesxlsx) (not-started)
-- [Step 60: Blank rows inside a table: `blank_rows.xlsx`](#step-60-blank-rows-inside-a-table-blank_rowsxlsx) (not-started)
-- [Step 61: Text numbers: `text_numbers.xlsx`](#step-61-text-numbers-text_numbersxlsx) (not-started)
-- [Step 62: Formulas with a cached value: `formula_cached.xlsx`](#step-62-formulas-with-a-cached-value-formula_cachedxlsx) (not-started)
-- [Step 63: Formulas with no cached value: `formula_uncached.xlsx`](#step-63-formulas-with-no-cached-value-formula_uncachedxlsx) (not-started)
-- [Step 64: Hidden sheets: `hidden_sheet.xlsx`](#step-64-hidden-sheets-hidden_sheetxlsx) (not-started)
-- [Step 65: Conflicting duplicates: `duplicate_conflict.xlsx`](#step-65-conflicting-duplicates-duplicate_conflictxlsx) (not-started)
-- [Step 66: Lesson 7 findings and limitations](#step-66-lesson-7-findings-and-limitations) (not-started)
-- [Step 67: Docling's CSV input next to the native loader](#step-67-doclings-csv-input-next-to-the-native-loader) (not-started)
-- [Step 68: Hold-out cases](#step-68-hold-out-cases) (not-started)
-- [Step 69: `mistral-embed` embeddings](#step-69-mistral-embed-embeddings) (not-started)
-- [Step 70: Vector search next to BM25](#step-70-vector-search-next-to-bm25) (not-started)
-- [Step 71: Keep or drop vector search](#step-71-keep-or-drop-vector-search) (not-started)
-- [Step 72: The LLM judge](#step-72-the-llm-judge) (not-started)
-- [Step 73: Calibrating the judge against your labels](#step-73-calibrating-the-judge-against-your-labels) (not-started)
-- [Step 74: Definition of done](#step-74-definition-of-done) (not-started)
+- [Step 57: The `typed_cells.xlsx` fixture](#step-57-the-typed_cellsxlsx-fixture) (not-started)
+- [Step 58: The trap harness](#step-58-the-trap-harness) (not-started)
+- [Step 59: Header offsets: `offset_header.xlsx` and `merged_title.xlsx`](#step-59-header-offsets-offset_headerxlsx-and-merged_titlexlsx) (not-started)
+- [Step 60: Two tables on one sheet: `two_tables.xlsx`](#step-60-two-tables-on-one-sheet-two_tablesxlsx) (not-started)
+- [Step 61: Blank rows inside a table: `blank_rows.xlsx`](#step-61-blank-rows-inside-a-table-blank_rowsxlsx) (not-started)
+- [Step 62: Text numbers: `text_numbers.xlsx`](#step-62-text-numbers-text_numbersxlsx) (not-started)
+- [Step 63: Formulas with a cached value: `formula_cached.xlsx`](#step-63-formulas-with-a-cached-value-formula_cachedxlsx) (not-started)
+- [Step 64: Formulas with no cached value: `formula_uncached.xlsx`](#step-64-formulas-with-no-cached-value-formula_uncachedxlsx) (not-started)
+- [Step 65: Hidden sheets: `hidden_sheet.xlsx`](#step-65-hidden-sheets-hidden_sheetxlsx) (not-started)
+- [Step 66: Conflicting duplicates: `duplicate_conflict.xlsx`](#step-66-conflicting-duplicates-duplicate_conflictxlsx) (not-started)
+- [Step 67: Lesson 7 findings and limitations](#step-67-lesson-7-findings-and-limitations) (not-started)
+- [Step 68: Docling's CSV input next to the native loader](#step-68-doclings-csv-input-next-to-the-native-loader) (not-started)
+- [Step 69: Hold-out cases](#step-69-hold-out-cases) (not-started)
+- [Step 70: `mistral-embed` embeddings](#step-70-mistral-embed-embeddings) (not-started)
+- [Step 71: Vector search next to BM25](#step-71-vector-search-next-to-bm25) (not-started)
+- [Step 72: Keep or drop vector search](#step-72-keep-or-drop-vector-search) (not-started)
+- [Step 73: The LLM judge](#step-73-the-llm-judge) (not-started)
+- [Step 74: Calibrating the judge against your labels](#step-74-calibrating-the-judge-against-your-labels) (not-started)
+- [Step 75: Definition of done](#step-75-definition-of-done) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1483,33 +1484,47 @@ unchanged, and a changed stage, a dropped citation and a changed value each name
 case. Running it on the CSV and XLSX reports from Step 55 must show no differences in status,
 value or source ids, only in locations. The gate must pass.
 
-## Step 57: The trap harness and `typed_cells.xlsx`
+## Step 57: The `typed_cells.xlsx` fixture
+
+**Status:** not-started
+
+Split from the old Step 57, which would have touched six files: adding a fixture also changes
+the `fixtures build` test, which expected exactly one workbook. This step is the builder alone.
+`typed_cells.xlsx` mirrors `practice.xlsx`, except that `amount` holds real numbers and `as_of`
+real dates (in `exposures` and `snapshots`), as a hand-made workbook would. A probe with Docling
+2.159.1 showed that it gives such cells as the CSV text (`1500000`, `2026-12-31`), so no loader
+change is expected; the trap scenario in Step 58 proves it. The `fixtures build` test changes to
+expect one `wrote` line per entry in `FIXTURES`, so later trap steps leave it alone.
+
+Files (3): `evaluation/xlsx_fixtures.py`, `evaluation/tests/test_xlsx_fixtures.py` and
+`commands/tests/test_fixtures.py`. Size: about 110 lines.
+
+The step is done when tests show the typed sheets holding numbers and dates (not text) with the
+same values as the CSVs, every other cell still text, and `sheet-rag fixtures build` writing both
+workbooks. The gate must pass.
+
+## Step 58: The trap harness
 
 **Status:** not-started
 
 Lesson 7 adds section 15.4's trap workbooks one at a time, each as a scenario in
-`sources/tests/bdd/features/xlsx_traps.feature`. This step builds the harness and the first
-trap. The steps module builds each fixture into a session-scoped temporary folder (never into
-`artifacts/`), writes a small manifest for it, ingests it, and checks the outcome. The two
-outcomes are parity with the CSV tables through Step 52's check, or an ingestion error whose
-text the scenario names. The fixture's manifest settings (`header_row`, `range`, sheet names)
-sit in one table in the steps module, next to the scenario that uses them.
+`sources/tests/bdd/features/xlsx_traps.feature`. This step builds the harness, with
+`typed_cells.xlsx` as its first scenario. The test module builds each fixture into a
+session-scoped temporary folder (never into `artifacts/`), next to a copy of `data/`, and writes
+a small manifest for it. Each trap's manifest settings (`header_row`, `range`, sheet names) sit in
+one table in the steps module, next to the scenario that uses them. A scenario then ingests the
+manifest and checks one of two outcomes: parity with the CSV tables through Step 52's
+`check_parity`, with every loaded range verified against openpyxl, or an ingestion error whose
+text the scenario names.
 
-The first trap is `typed_cells.xlsx`: `amount` as real numbers and `as_of` as real dates. Docling
-gives display text, so this shows whether a number arrives as `1500000` or `1500000.0`, and a
-date as `2026-12-31` or with a time. If the loader's text does not normalize to the CSV values,
-the normalization goes in the XLSX loader, and the change is recorded in
-`docs/docling-findings.md` (a sixth file would mean splitting the step).
+Files (3): `sources/tests/bdd/features/xlsx_traps.feature`, `sources/tests/bdd/steps/xlsx_traps.py`
+and `sources/tests/bdd/test_xlsx_traps.py`. Size: about 200 lines.
 
-Files (5): `evaluation/xlsx_fixtures.py` (the new builder and its `FIXTURES` entry),
-`sources/tests/bdd/features/xlsx_traps.feature`, `sources/tests/bdd/steps/xlsx_traps.py`,
-`sources/tests/bdd/test_xlsx_traps.py`, and `sources/xlsx_loader.py` only if normalization is
-needed (otherwise `evaluation/tests/test_xlsx_fixtures.py`). Size: about 250 lines.
+The step is done when the `typed_cells.xlsx` scenario reaches parity and its ranges verify, and
+the error outcome is proved by a scenario on a manifest that names a missing sheet. The gate
+must pass.
 
-The step is done when the `typed_cells.xlsx` scenario reaches parity with the CSV tables, and
-`sheet-rag fixtures build` writes it to `artifacts/fixtures/xlsx/`. The gate must pass.
-
-## Step 58: Header offsets: `offset_header.xlsx` and `merged_title.xlsx`
+## Step 59: Header offsets: `offset_header.xlsx` and `merged_title.xlsx`
 
 **Status:** not-started
 
@@ -1528,7 +1543,7 @@ The step is done when both scenarios reach parity, the `offset_header` scenario 
 first exposure row's range is on row 4, and every loaded range still verifies against openpyxl.
 The gate must pass.
 
-## Step 59: Two tables on one sheet: `two_tables.xlsx`
+## Step 60: Two tables on one sheet: `two_tables.xlsx`
 
 **Status:** not-started
 
@@ -1546,7 +1561,7 @@ The step is done when the scenario reaches parity with a `range` per table, the 
 manifest fails with both tables named, and the ranges verify against openpyxl. The gate must
 pass.
 
-## Step 60: Blank rows inside a table: `blank_rows.xlsx`
+## Step 61: Blank rows inside a table: `blank_rows.xlsx`
 
 **Status:** not-started
 
@@ -1566,7 +1581,7 @@ The step is done when the scenario passes in the way Decision 27 chose, the blan
 the ingestion report as `blank_rows.xlsx!exposures row N`, and the loaded ranges verify against
 openpyxl. The gate must pass.
 
-## Step 61: Text numbers: `text_numbers.xlsx`
+## Step 62: Text numbers: `text_numbers.xlsx`
 
 **Status:** not-started
 
@@ -1586,7 +1601,7 @@ The step is done when the scenario reaches parity, the ingestion report says how
 were normalized, and unit tests show `1,500,000` accepted and `1,50`, `15,00,000` and `1.500.000`
 rejected with the cell named. The gate must pass.
 
-## Step 62: Formulas with a cached value: `formula_cached.xlsx`
+## Step 63: Formulas with a cached value: `formula_cached.xlsx`
 
 **Status:** not-started
 
@@ -1605,7 +1620,7 @@ The step is done when the scenario reaches parity with EXP-003 converted to 250,
 fixture test proves the workbook holds both the formula and its cached value. The gate must
 pass.
 
-## Step 63: Formulas with no cached value: `formula_uncached.xlsx`
+## Step 64: Formulas with no cached value: `formula_uncached.xlsx`
 
 **Status:** not-started
 
@@ -1625,7 +1640,7 @@ own). Size: about 80 to 220 lines, depending on the option.
 The step is done when the scenario fails ingestion with the error the decision chose, and no
 empty or zero amount is ever stored. The gate must pass.
 
-## Step 64: Hidden sheets: `hidden_sheet.xlsx`
+## Step 65: Hidden sheets: `hidden_sheet.xlsx`
 
 **Status:** not-started
 
@@ -1642,7 +1657,7 @@ Files (5): `evaluation/xlsx_fixtures.py`, `evaluation/tests/test_xlsx_fixtures.p
 
 The step is done when both scenarios pass and the findings note the limit. The gate must pass.
 
-## Step 65: Conflicting duplicates: `duplicate_conflict.xlsx`
+## Step 66: Conflicting duplicates: `duplicate_conflict.xlsx`
 
 **Status:** not-started
 
@@ -1659,7 +1674,7 @@ Size: about 150 lines.
 The step is done when the scenario fails ingestion with both cell ranges named, and the CSV
 duplicate tests still name line numbers. The gate must pass.
 
-## Step 66: Lesson 7 findings and limitations
+## Step 67: Lesson 7 findings and limitations
 
 **Status:** not-started
 
@@ -1675,7 +1690,7 @@ Files (2): `docs/docling-findings.md` and `README.md`. Size: about 120 lines.
 The step is done when every scenario in `xlsx_traps.feature` passes, each trap has a findings
 entry, and the README lists the limitations. This meets lesson 7's exit check.
 
-## Step 67: Docling's CSV input next to the native loader
+## Step 68: Docling's CSV input next to the native loader
 
 **Status:** not-started
 
@@ -1693,7 +1708,7 @@ Files (3): `evaluation/docling_csv.py`, `evaluation/tests/test_docling_csv.py` a
 The step is done when the test runs over all four tables and the findings list what Docling's
 CSV path keeps and loses. The gate must pass.
 
-## Step 68: Hold-out cases
+## Step 69: Hold-out cases
 
 **Status:** not-started
 
@@ -1712,7 +1727,7 @@ The step is done when a test with one sample hold-out case shows it scored and c
 from the tuned cases, and an empty hold-out file changes nothing in today's report. The gate
 must pass.
 
-## Step 69: `mistral-embed` embeddings
+## Step 70: `mistral-embed` embeddings
 
 **Status:** not-started
 
@@ -1730,11 +1745,11 @@ The step is done when tests show a request built correctly, a cached vector reus
 call, a transient error retried, and no key or passage text in the traces. A live test (marked
 `live`) embeds one passage. The gate must pass.
 
-## Step 70: Vector search next to BM25
+## Step 71: Vector search next to BM25
 
 **Status:** not-started
 
-`search_policy` gains a vector ranking from Step 69's embeddings, combined with BM25 by
+`search_policy` gains a vector ranking from Step 70's embeddings, combined with BM25 by
 reciprocal rank fusion, behind a `retrieval` setting (`bm25`, `vector` or `hybrid`, default
 `bm25`). The fused ranking lives in its own module next to the BM25 index, and the tool only
 chooses which one to call. The citations and the injection handling from lesson 4 do not change.
@@ -1745,7 +1760,7 @@ and `config.py`. Size: about 220 lines.
 The step is done when tests with fixed vectors show the fused order, the `bm25` setting matching
 today's results exactly, and the report recording which retrieval was used. The gate must pass.
 
-## Step 71: Keep or drop vector search
+## Step 72: Keep or drop vector search
 
 **Status:** not-started
 
@@ -1760,7 +1775,7 @@ Files (2): `README.md` and `config.py` (only if the default changes). Size: abou
 The step is done when both reports are written, the decision is resolved with their counts,
 and the README states which retrieval the eval score uses.
 
-## Step 72: The LLM judge
+## Step 73: The LLM judge
 
 **Status:** not-started
 
@@ -1778,7 +1793,7 @@ The step is done when tests with a scripted model show a verdict parsed and reco
 malformed verdict recorded as an error and not a pass, and the stage counts unchanged with the
 judge on. A live test (marked `live`) judges one case. The gate must pass.
 
-## Step 73: Calibrating the judge against your labels
+## Step 74: Calibrating the judge against your labels
 
 **Status:** not-started
 
@@ -1797,7 +1812,7 @@ The step is done when tests with sample labels show agreement and the false-pass
 and each false pass listed, and the README says whether the judge is trusted, with the numbers.
 The gate must pass.
 
-## Step 74: Definition of done
+## Step 75: Definition of done
 
 **Status:** not-started
 
