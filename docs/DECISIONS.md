@@ -24,6 +24,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 13: What lesson 2 leaves for later](#decision-13-what-lesson-2-leaves-for-later) (resolved)
 - [Decision 14: Step size and commit limits](#decision-14-step-size-and-commit-limits) (resolved)
 - [Decision 15: Do the bookkeeping files count toward the 5-file limit?](#decision-15-do-the-bookkeeping-files-count-toward-the-5-file-limit) (resolved)
+- [Decision 16: XLSX provenance waits for lesson 6](#decision-16-xlsx-provenance-waits-for-lesson-6) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -282,3 +283,24 @@ limit still applies to everything that is not bookkeeping.
 bookkeeping files (`docs/steps_log.md`, `docs/DECISIONS.md`, `.beads/issues.jsonl`) do not count,
 and their changes in a step stay limited to that step's own entries. README updates before a push
 go in their own commit.
+
+## Decision 16: XLSX provenance waits for lesson 6
+
+**Status:** resolved
+
+2026-12-20, found while starting Step 4. Step 4 planned to turn a stored XLSX row into a
+table-level `XlsxLocation`. Two things make that impossible without inventing data. First, the
+store writes `src_range` only once a range is verified, but `XlsxLocation.cell_range` is required.
+Second, the store joins the cell values with commas and does not escape them, so a value that
+contains a comma cannot be split back into `cell_values` correctly. The options:
+
+1. Change the contract (make `cell_range` optional for unverified rows) and the store (keep the
+   cells in a form that reads back exactly) now, inside Step 4.
+2. Map CSV rows now, refuse XLSX rows with a clear error, and fix the store and contract in
+   lesson 6, when the XLSX loader first produces such rows.
+
+Option 1 would push Step 4 past one module and its tests, all for rows no loader can yet produce.
+
+**Resolution:** Option 2. `citation_from_provenance` raises `ProvenanceError` for an XLSX row,
+naming lesson 6. Lesson 6 has to settle how an unverified cell range and the cell values are
+stored, so that a citation can be rebuilt from the store exactly.

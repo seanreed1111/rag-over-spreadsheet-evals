@@ -22,7 +22,7 @@ or dropping tests.
 - [Step 1: Project scaffold](#step-1-project-scaffold) (done)
 - [Step 2: Contracts and the eval loader](#step-2-contracts-and-the-eval-loader) (done)
 - [Step 3: Load and validate the CSVs](#step-3-load-and-validate-the-csvs) (done)
-- [Step 4: Citations from stored provenance](#step-4-citations-from-stored-provenance) (not-started)
+- [Step 4: Citations from stored provenance](#step-4-citations-from-stored-provenance) (done)
 - [Step 5: The `lookup_exposures` tool](#step-5-the-lookup_exposures-tool) (not-started)
 - [Step 6: Model interface and the scripted model](#step-6-model-interface-and-the-scripted-model) (not-started)
 <!-- toc:end -->
@@ -140,23 +140,28 @@ deferred.
 
 ## Step 4: Citations from stored provenance
 
-**Status:** not-started
+**Status:** done
 
 This is the first of the lesson 3 steps. Every row in DuckDB carries its provenance in the
 columns `src_file`, `src_kind`, `src_line`, `src_sheet`, `src_range` and `src_text`. A new module,
-`tools/provenance.py`, turns those columns into a `Citation`. A CSV row becomes a `CsvLocation`
-with its line and raw text, and an XLSX row becomes an `XlsxLocation` with
-`provenance_status="table_level"` until lesson 6 verifies coordinates. The quote is the stored
-source text. It is its own module because both the exposure tool and, later, the evaluation's
-location checks need the same mapping. A row with an unknown `src_kind` or missing columns is an
-error, never a guessed location.
+`tools/provenance.py`, validates those columns (`read_provenance`) and turns a CSV row into a
+`Citation` whose location is a `CsvLocation` with its line and raw text, and whose quote is the
+stored source text (`citation_from_provenance`). It is its own module because both the exposure
+tool and, later, the evaluation's location checks need the same mapping. A row with an unknown
+`src_kind`, missing or mistyped columns, or columns that contradict its kind is an error, never a
+guessed location.
 
-Files (2): `tools/provenance.py` and `tools/tests/test_provenance.py`. Estimated size: about 120
-lines.
+The plan also mapped XLSX rows to a table-level `XlsxLocation`. That cannot be done from what the
+store keeps without inventing a range or guessing how to split the cells, so XLSX rows are refused
+with an error that names lesson 6 (Decision 16). The `sample_database` builder planned for Step 5
+moved here, because this step's test is the first to need a loaded database.
+
+Files (3): `tools/provenance.py`, `tools/tests/test_provenance.py` and `tests/builders.py`
+(modified). Size: about 190 lines.
 
 The step is done when tests show that the stored EXP-002 row becomes a citation to
-`data/exposures.csv` line 3 that passes the independent check, that an XLSX row becomes a
-table-level location naming its sheet, and that bad provenance is rejected. The gate must pass.
+`data/exposures.csv` line 3 that passes the independent check, that an XLSX row is refused, and
+that bad provenance is rejected. The gate must pass.
 
 ## Step 5: The `lookup_exposures` tool
 
@@ -170,11 +175,10 @@ parameterized query. It returns `absent` with the snapshot row as evidence, or `
 `Decimal` total. Each found row becomes evidence with its citation (from Step 4) and conversion
 text, and the SQL and its parameters are kept in the `ToolResult`. The tool gets a read-only
 DuckDB connection from its caller and never opens one itself. The tool tests and, later, the
-harness tests need a loaded sample database, so a `sample_database` builder is added to the
-shared test builders.
+harness tests use the `sample_database` builder added in Step 4.
 
-Files (3): `tools/exposures.py`, `tools/tests/test_exposures.py` and `tests/builders.py`
-(modified). Estimated size: about 350 lines, roughly half of them tests.
+Files (2): `tools/exposures.py` and `tools/tests/test_exposures.py`. Estimated size: about 330
+lines, roughly half of them tests.
 
 The step is done when the tool returns the expected finding for every exposure case:
 

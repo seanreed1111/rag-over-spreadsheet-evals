@@ -1,6 +1,8 @@
-"""Builders for contract objects, shared by tests across sheet_rag packages."""
+"""Builders for contract objects and test data, shared by tests across sheet_rag packages."""
 
+from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 
 from sheet_rag.contracts.models import (
     Answer,
@@ -10,8 +12,24 @@ from sheet_rag.contracts.models import (
     Reason,
     Status,
 )
+from sheet_rag.ingest.pipeline import ingest
+from sheet_rag.ingest.store import IngestionRunRow, store_tables
 
 EXP_002_LINE = "EXP-002,CP-001,2026-12-31,1500000,USD"
+
+
+def sample_database(project_root: Path, db_path: Path) -> Path:
+    """Ingest the project's sample CSVs into a fresh DuckDB file and return its path."""
+    result = ingest(project_root / "sources.toml")
+    assert result.tables is not None, result.report.errors
+    run = IngestionRunRow(
+        run_id="test-run",
+        started_at=datetime.now(tz=UTC),
+        manifest="sources.toml",
+        report_path=None,
+    )
+    store_tables(db_path, result.tables, run)
+    return db_path
 
 
 def csv_citation(
