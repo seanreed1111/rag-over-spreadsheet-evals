@@ -63,7 +63,7 @@ or dropping tests.
 - [Step 42: `sheet-rag fixtures build`](#step-42-sheet-rag-fixtures-build) (done)
 - [Step 43: Docling findings](#step-43-docling-findings) (done)
 - [Step 44: The Docling reader](#step-44-the-docling-reader) (done)
-- [Step 45: The XLSX loader](#step-45-the-xlsx-loader) (not-started)
+- [Step 45: The XLSX loader](#step-45-the-xlsx-loader) (done)
 - [Step 46: XLSX rows in the store, and citations rebuilt from them](#step-46-xlsx-rows-in-the-store-and-citations-rebuilt-from-them) (not-started)
 - [Step 47: Ingesting the workbook](#step-47-ingesting-the-workbook) (not-started)
 - [Step 48: The openpyxl citation check](#step-48-the-openpyxl-citation-check) (not-started)
@@ -1217,7 +1217,7 @@ and an unreadable file failing with its name. The gate must pass.
 
 ## Step 45: The XLSX loader
 
-**Status:** not-started
+**Status:** done
 
 This step adds `sources/xlsx_loader.py` (section 8.4). For each manifest entry it picks the
 table on the named sheet, narrowed by `range` and `header_row` when given. It checks the header
@@ -1230,6 +1230,8 @@ openpyxl.
 
 Files (4): `sources/xlsx_loader.py`, `sources/tests/test_xlsx_loader.py`, `sources/headers.py`
 and `sources/csv_loader.py`. Size: about 250 lines.
+
+As built: `load_xlsx(workbook, *, table, spec, columns)` takes the reader's `list[SheetTable]` rather than a path, so the pipeline can convert each workbook once. It picks the tables on the named sheet, narrows them by `range` (the table must lie inside it) and by `header_row` (the table must contain that row), and requires exactly one match; otherwise it fails and asks for a `range`. Rows above `header_row` inside the table are skipped. A merged data cell is refused with its cell range, never guessed. A row whose cells are all empty or whitespace is reported in `blank_rows` by worksheet row. `XlsxLoad` also carries the sheet. The A1 helpers (`column_letter`, `column_number`, `parse_range`) live in the loader because `sources` may not use openpyxl. `check_header(header, columns, where)` in `sources/headers.py` now serves both loaders; the CSV error message is unchanged.
 
 The step is done when tests show `practice.xlsx` giving the same raw values per table as the
 CSVs, ranges such as `A3:E3` for EXP-002, a missing or extra column failing with the sheet

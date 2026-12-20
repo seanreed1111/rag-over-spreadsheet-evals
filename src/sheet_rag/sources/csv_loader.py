@@ -6,6 +6,7 @@ from pathlib import Path
 
 from sheet_rag.contracts.models import CsvLocation, Frozen, SourceRow, TableName
 from sheet_rag.sources.errors import SourceError
+from sheet_rag.sources.headers import check_header
 
 
 class CsvRecord(Frozen):
@@ -60,24 +61,12 @@ def load_csv(
 ) -> CsvLoad:
     """Load one logical table; the header must hold exactly the declared columns."""
     csv_file = read_csv(path, display_path)
-    _check_header(csv_file.header, columns, display_path)
+    check_header(csv_file.header, columns, f"{display_path}:1")
     rows = [
         _row(record, csv_file.header, table=table, display_path=display_path)
         for record in csv_file.records
     ]
     return CsvLoad(rows=rows, blank_lines=csv_file.blank_lines)
-
-
-def _check_header(header: list[str], columns: tuple[str, ...], display_path: str) -> None:
-    duplicates = sorted({name for name in header if header.count(name) > 1})
-    missing = sorted(set(columns) - set(header))
-    extra = sorted(set(header) - set(columns))
-    if duplicates or missing or extra:
-        msg = (
-            f"{display_path}:1: header does not match the declared columns: "
-            f"missing {missing}, extra {extra}, duplicated {duplicates}"
-        )
-        raise SourceError(msg)
 
 
 def _row(record: CsvRecord, header: list[str], *, table: TableName, display_path: str) -> SourceRow:
