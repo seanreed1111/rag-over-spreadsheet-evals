@@ -43,7 +43,7 @@ or dropping tests.
 - [Step 22: Evaluate with the real policy index](#step-22-evaluate-with-the-real-policy-index) (done)
 - [Step 23: Explanation number checks](#step-23-explanation-number-checks) (done)
 - [Step 24: Rules 2 and 3 in answer validation, with one repair](#step-24-rules-2-and-3-in-answer-validation-with-one-repair) (done)
-- [Step 25: Remove the policy stub and the registry's empty-index default](#step-25-remove-the-policy-stub-and-the-registrys-empty-index-default) (not-started)
+- [Step 25: Remove the policy stub and the registry's empty-index default](#step-25-remove-the-policy-stub-and-the-registrys-empty-index-default) (done)
 <!-- toc:end -->
 
 <!--
@@ -753,7 +753,7 @@ gate must pass.
 
 ## Step 25: Remove the policy stub and the registry's empty-index default
 
-**Status:** not-started
+**Status:** done
 
 Every caller of the registry now has a real index to pass, so this step removes the scaffolding
 from Steps 18 and 19. The module-level `search_policy` stub goes from `tools/policy_search.py`
@@ -765,6 +765,17 @@ must-not-ship tests, so it is its own step.
 Files (4): `tools/policy_search.py`, `tools/tests/test_policy_search.py`, `tools/registry.py`
 and `tools/tests/test_registry.py`. Size: about 40 lines.
 
+As built (5 files, about 55 lines), the planning grep missed one caller:
+`evaluation/tests/test_must_not_ship.py` checks KA-1's sources with `source_exists`, so it now
+passes `NO_POLICIES` too, which made it the fifth file. The registry tests pass `NO_POLICIES`
+wherever a test means "no documents".
+
 The step is done when no code calls the stub, `run_tool` and `source_exists` cannot be called
 without an index, the registry tests pass an index explicitly (an empty one where a test means
 "no documents"), and the gate passes.
+
+After these steps, lesson 4 still needs `run_question`'s empty-index default removed (the run
+loop's tests, the BDD steps and the must-not-ship tests then pass an index, and `NO_POLICIES`
+can move to the tests), and the explainer's delimited evidence, which arrives with the real
+model's prompt in lesson 5. Its exit check is met: KA-5 and X-5 pass with the scripted model, a
+scripted explainer that reports 0 for KA-1 is rejected, and X-5's quote has no injected text.

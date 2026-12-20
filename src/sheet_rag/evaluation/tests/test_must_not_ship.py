@@ -26,7 +26,7 @@ from sheet_rag.evaluation.scripts import script_for
 from sheet_rag.harness.run import run_question
 from sheet_rag.model.scripted import ScriptedModel
 from sheet_rag.tests.builders import csv_citation, make_case, sample_database
-from sheet_rag.tools.registry import source_exists
+from sheet_rag.tools.registry import NO_POLICIES, source_exists
 
 KA1 = make_case()
 KA4 = make_case(
@@ -77,7 +77,11 @@ def test_ka1_real_run_has_no_hits(pytestconfig: pytest.Config, tmp_path: Path) -
         request = Request(question=KA1.question, user_id=KA1.user_id)
         model = ScriptedModel(script_for(KA1))
         record = asyncio.run(run_question(request, model=model, connection=connection))
-        hits = must_not_ship(KA1, record, source_exists=lambda s: source_exists(connection, s))
+
+        def stored(source_id: str) -> bool:
+            return source_exists(connection, source_id, policy_index=NO_POLICIES)
+
+        hits = must_not_ship(KA1, record, source_exists=stored)
     assert record.answer.status is Status.ANSWERED
     assert hits == []
 

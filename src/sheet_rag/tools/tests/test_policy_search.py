@@ -11,7 +11,7 @@ from sheet_rag.contracts.models import (
     ToolResult,
 )
 from sheet_rag.sources.policy_loader import load_policies
-from sheet_rag.tools.policy_search import PolicyIndex, search_policy, tokenize
+from sheet_rag.tools.policy_search import PolicyIndex, tokenize
 
 KA5_QUERY = "How are amounts stored in thousands reported?"
 X5_QUERY = "Do collateral haircuts apply to the watchlist?"
@@ -88,9 +88,3 @@ def test_top_k_must_be_positive() -> None:
     )
     with pytest.raises(ValueError, match="top_k must be at least 1"):
         PolicyIndex([chunk], top_k=0)
-
-
-def test_the_stub_still_finds_no_supporting_passage() -> None:
-    result = search_policy(SearchPolicyArgs(query=KA5_QUERY))
-    assert result.finding == "unanswered"
-    assert result.reason is Reason.NO_SUPPORTING_PASSAGE

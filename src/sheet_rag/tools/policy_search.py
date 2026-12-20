@@ -4,8 +4,6 @@
 tokenization, and returns the top chunks whose score clears the threshold as `policy_passage`
 evidence, each with its sentence citation. When no chunk clears it, the result is `unanswered`
 with `no_supporting_passage`. The model never sees a passage the index did not return.
-
-The module-level `search_policy` stub stays until the registry is given an index (Step 19).
 """
 
 import re
@@ -77,11 +75,3 @@ class PolicyIndex:
         scores = [float(score) for score in self._bm25.get_scores(tokenize(query))]
         ranked = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
         return [self._chunks[i] for i in ranked[: self._top_k] if scores[i] > self._min_score]
-
-
-def search_policy(args: SearchPolicyArgs) -> ToolResult:
-    """Find policy passages for the query; the stub never finds one."""
-    del args  # no index to search until lesson 4
-    return ToolResult(
-        tool="search_policy", finding="unanswered", reason=Reason.NO_SUPPORTING_PASSAGE
-    )

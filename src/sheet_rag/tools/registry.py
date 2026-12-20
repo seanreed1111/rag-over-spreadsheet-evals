@@ -6,9 +6,9 @@ here. Each tool does its own permission and input checks, so the registry adds n
 also knows where cited sources live (DuckDB tables and the policy index), so answer validation can
 check that a cited source exists (§13.1 rule 5) without knowing either.
 
-Policy searches go to the `PolicyIndex` the caller passes. Its default, `NO_POLICIES`, holds no
-documents and finds nothing, so callers that never ask policy questions need not build one; the
-default goes once every caller passes the real index.
+Policy searches and policy sources go to the `PolicyIndex` the caller passes, always explicitly,
+so a run can never search an empty index by accident. `NO_POLICIES` is that empty index, for
+callers that mean "no documents".
 """
 
 from typing import Final
@@ -31,7 +31,7 @@ def run_tool(
     call: LookupExposuresCall | SearchPolicyCall,
     user_id: str,
     *,
-    policy_index: PolicyIndex = NO_POLICIES,
+    policy_index: PolicyIndex,
 ) -> ToolResult:
     """Run the tool the call names, as `user_id`."""
     if isinstance(call, LookupExposuresCall):
@@ -43,7 +43,7 @@ def source_exists(
     connection: duckdb.DuckDBPyConnection,
     source_id: str,
     *,
-    policy_index: PolicyIndex = NO_POLICIES,
+    policy_index: PolicyIndex,
 ) -> bool:
     """Whether a source id names a stored exposure row or snapshot, or an indexed policy."""
     if policy_index.has_document(source_id):
