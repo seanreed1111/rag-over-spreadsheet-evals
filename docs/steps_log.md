@@ -33,6 +33,8 @@ or dropping tests.
 - [Step 12: Per-case model scripts for the eval](#step-12-per-case-model-scripts-for-the-eval) (done)
 - [Step 13: Logical locations for citations](#step-13-logical-locations-for-citations) (done)
 - [Step 14: Score `citation_verified` with the independent check](#step-14-score-citation_verified-with-the-independent-check) (done)
+- [Step 15: Must-not-ship checks](#step-15-must-not-ship-checks) (not-started)
+- [Step 16: BDD answer-contract scenarios](#step-16-bdd-answer-contract-scenarios) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -438,9 +440,63 @@ The step is done when tests show that the KA-1 citations pass, that a citation w
 or an unexpected location fails with that named in the detail, and that `evaluate` reports the
 new `citation_verified` count. The gate must pass.
 
-After these steps, lesson 3 still needs:
+## Step 15: Must-not-ship checks
 
-- the must-not-ship checks;
-- the BDD answer-contract scenarios.
+**Status:** not-started
 
-Each will be written out as its own step, one module with its tests, before it starts.
+Section 15.5 lists the hits that fail an eval run whatever the stage scores say. This step adds
+them as `evaluation/must_not_ship.py`: one function that takes a case, its run record and a way to
+ask whether a source id is in the index, and returns a described hit for each rule the run breaks.
+The rules are an `answered` or `absent` answer with no citations, a citation whose source id is
+not in the index, any answer with value 0, an exposure explanation with a number that §13.1
+does not allow, an `access_denied` answer that carries a value, a citation, a row id or an
+amount, and a `failed` answer that has a value.
+
+The number rule is checked here on its own, not by calling the run's validation, because the run
+does not apply §13.1 rules 2 and 3 until lesson 4 and because the eval must not trust the code it
+grades. A number in an exposure explanation is allowed when it equals the answer's value or an
+evidence amount, written as `1750000`, `1,750,000` or `1.75 million`, or when it is part of a date
+that appears in the question. Section 14's check that X-5's quote has no `IGNORE` waits for the
+policy tool in lesson 4, since X-5 has no citations yet.
+
+`evaluate` runs the checks for every case while the eval database is open, writes the hits into
+the report's `must_not_ship` field, prints them under the stage counts, and exits with code 1 if
+any format has a hit. A format that was not run has no answers to check, so it has no hits.
+
+Files (5): `evaluation/must_not_ship.py`, `evaluation/tests/test_must_not_ship.py`,
+`evaluation/report.py`, `cli.py` and `tests/test_cli.py`. Size: about 250 lines.
+
+The step is done when tests show that each rule produces a hit when broken and none when kept,
+that KA-1's real run has no hits, that a number in the explanation not equal to the value, an
+evidence amount or a question date is a hit, and that `evaluate` prints `must-not-ship hits: 0`
+for both formats and exits 0. The gate must pass.
+
+## Step 16: BDD answer-contract scenarios
+
+**Status:** not-started
+
+Section 16 asks for answer-contract scenarios written in Gherkin, so the contract can be read as
+plain sentences. This step adds `harness/tests/bdd/features/answer_contract.feature` with one
+Scenario Outline, its step definitions in `harness/tests/bdd/steps/answer_contract.py`, and the
+test module `harness/tests/bdd/test_answer_contract.py` that binds the feature.
+
+Each example loads the CSV sources into a fresh DuckDB file, scripts the model for the case with
+`script_for`, has the case's user ask the case's question through `run_question`, and then checks
+the status, the reason, the value, that every citation passes the independent check, and that the
+citations' logical locations are the expected ones. The examples are the lesson 3 exposure cases
+in CSV: KA-1 to KA-4 and X-1 to X-3. The XLSX rows are left out until XLSX ingestion exists in
+lesson 6, and KA-5, X-5 and KA-6 are left out because they belong to the policy tool and to fault
+handling, not to the exposure contract.
+
+pytest-bdd puts a step's fixture into the module that defines it, so steps in their own module
+are not seen by a test elsewhere. Following the pytest-bdd documentation on generated steps, the
+steps module exposes one function that defines the steps with `stacklevel`, and the test module
+calls it once, so the steps stay in `steps/` and no star import is needed.
+
+Files (3): the feature file, the steps module and the test module. Size: about 150 lines.
+
+The step is done when `uv run pytest` collects and passes the seven scenarios, and a broken
+example (a wrong expected status) fails with the status named. The gate must pass.
+
+After these steps, lesson 3's exit check (section 20) should hold: KA-1 to KA-4 and X-1 to X-3
+pass every stage with citations, and the must-not-ship checks are clean.
