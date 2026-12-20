@@ -76,7 +76,7 @@ or dropping tests.
 - [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (done)
 - [Step 56: The `report` command](#step-56-the-report-command) (done)
 - [Step 57: The `typed_cells.xlsx` fixture](#step-57-the-typed_cellsxlsx-fixture) (done)
-- [Step 58: The trap harness](#step-58-the-trap-harness) (not-started)
+- [Step 58: The trap harness](#step-58-the-trap-harness) (done)
 - [Step 59: Header offsets: `offset_header.xlsx` and `merged_title.xlsx`](#step-59-header-offsets-offset_headerxlsx-and-merged_titlexlsx) (not-started)
 - [Step 60: Two tables on one sheet: `two_tables.xlsx`](#step-60-two-tables-on-one-sheet-two_tablesxlsx) (not-started)
 - [Step 61: Blank rows inside a table: `blank_rows.xlsx`](#step-61-blank-rows-inside-a-table-blank_rowsxlsx) (not-started)
@@ -1507,7 +1507,7 @@ workbooks. The gate must pass.
 
 ## Step 58: The trap harness
 
-**Status:** not-started
+**Status:** done
 
 Lesson 7 adds section 15.4's trap workbooks one at a time, each as a scenario in
 `sources/tests/bdd/features/xlsx_traps.feature`. This step builds the harness, with
@@ -1521,6 +1521,8 @@ text the scenario names.
 
 Files (3): `sources/tests/bdd/features/xlsx_traps.feature`, `sources/tests/bdd/steps/xlsx_traps.py`
 and `sources/tests/bdd/test_xlsx_traps.py`. Size: about 200 lines.
+
+As built: `sources/tests/bdd/test_xlsx_traps.py` holds two session fixtures: `trap_root`, a temporary folder with a copy of `data/`, and `csv_tables`, the validated CSV tables, ingested once. It binds the feature. `steps/xlsx_traps.py` holds `TRAP_MANIFESTS`, which maps a manifest name to its fixture and any table settings beyond one sheet per table. `write_trap_manifest` builds the workbook on first use and writes the TOML next to it. The steps: a given that names the trap manifest, a when that ingests it, and three thens: parity through `compare_tables`, every loaded range verified with openpyxl, or an ingestion error containing the named text. Two scenarios pass. `typed_cells.xlsx` reaches parity with its ranges verified, so Docling gives real numbers and dates as the CSV text and the loader needed no change. A manifest naming sheet `nope` fails, naming it. A mutation check (writing `as_of` as a datetime) made the parity scenario fail. Ingestion refused every `as_of` that Docling showed as `2026-12-31 0:00:00`, naming each cell. A real workbook with datetime-typed dates is therefore refused, never misread, a limitation for Step 67's write-up. The empty `features/.gitkeep` is removed. Files: 3 plus the `.gitkeep`, about 190 lines.
 
 The step is done when the `typed_cells.xlsx` scenario reaches parity and its ranges verify, and
 the error outcome is proved by a scenario on a manifest that names a missing sheet. The gate
