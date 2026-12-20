@@ -74,7 +74,7 @@ or dropping tests.
 - [Step 53: Parity in the eval reports](#step-53-parity-in-the-eval-reports) (done)
 - [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (done)
 - [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (done)
-- [Step 56: The `report` command](#step-56-the-report-command) (not-started)
+- [Step 56: The `report` command](#step-56-the-report-command) (done)
 - [Step 57: The trap harness and `typed_cells.xlsx`](#step-57-the-trap-harness-and-typed_cellsxlsx) (not-started)
 - [Step 58: Header offsets: `offset_header.xlsx` and `merged_title.xlsx`](#step-58-header-offsets-offset_headerxlsx-and-merged_titlexlsx) (not-started)
 - [Step 59: Two tables on one sheet: `two_tables.xlsx`](#step-59-two-tables-on-one-sheet-two_tablesxlsx) (not-started)
@@ -1463,7 +1463,7 @@ the README, which meets lesson 6's exit check and leaves lesson 7's trap workboo
 
 ## Step 56: The `report` command
 
-**Status:** not-started
+**Status:** done
 
 Section 17 lists `sheet-rag report [OLD.json NEW.json]`, and section 15.7 says it compares two
 eval reports and lists the cases whose stage results or citations changed. With one argument it
@@ -1475,6 +1475,8 @@ is a pure function over two `EvalReport`s in `evaluation/compare.py`. The comman
 
 Files (5): `evaluation/compare.py`, `evaluation/tests/test_compare.py`, `commands/report.py`,
 `commands/tests/test_report.py` and `cli.py`. Size: about 260 lines.
+
+As built: `compare_reports(old, new)` in `evaluation/compare.py` returns run-wide changes (format, model, dataset hash, must-not-ship count, parity, each stage count) and, for each case, its changes: status, reason, value or tool, a stage that flipped (with the new failure detail), a citation added, dropped or moved, a changed quote, and a case added or removed. `commands/report.py` reads the files and prints. With no file it summarizes the newest `eval-*.json` in `--reports-dir`, with one it summarizes that, and with two it compares them. More than two files, a folder with no reports, or a file that is not a report exits 1 with a message. The local `report` variable in `evaluate` became `eval_report`, since `cli.py` now imports the `report` command module. On Step 55's live reports, CSV against XLSX shows `format: csv -> xlsx` and five moved citations (KA-1's two rows, KA-2's snapshot, X-1 and X-2), with no change in status, value, source ids or stages. Files: 5, about 330 lines.
 
 The step is done when tests show one report summarized, two identical reports reported as
 unchanged, and a changed stage, a dropped citation and a changed value each named under its

@@ -14,7 +14,7 @@ import duckdb
 import typer
 from pydantic import SecretStr
 
-from sheet_rag.commands import fixtures, inspection
+from sheet_rag.commands import fixtures, inspection, report
 from sheet_rag.config import Settings
 from sheet_rag.contracts.models import (
     Case,
@@ -63,6 +63,7 @@ app = typer.Typer(
 )
 app.add_typer(fixtures.app, name="fixtures")
 app.command()(inspection.inspect)
+app.command()(report.report)
 
 
 class FormatChoice(StrEnum):
@@ -191,7 +192,7 @@ def evaluate(
         tables = {run.format: run.tables for run in runs}
         parity = format_parity(tables["csv"], tables["xlsx"])
     for run in runs:
-        report = build_report(
+        eval_report = build_report(
             run.run,
             run.results,
             project_root=root,
@@ -199,9 +200,9 @@ def evaluate(
             must_not_ship=run.hits,
         )
         if parity is not None:  # a finding about both formats, recorded in each one's report
-            report = report.model_copy(update={"parity": parity.summary})
-        path = write_report(report, reports_dir)
-        typer.echo(summarize(report))
+            eval_report = eval_report.model_copy(update={"parity": parity.summary})
+        path = write_report(eval_report, reports_dir)
+        typer.echo(summarize(eval_report))
         typer.echo(f"report: {path}")
     if any(run.hits for run in runs) or (parity is not None and not parity.ok):
         raise typer.Exit(code=1)
