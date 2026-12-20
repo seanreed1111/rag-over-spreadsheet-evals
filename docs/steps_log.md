@@ -25,7 +25,7 @@ or dropping tests.
 - [Step 4: Citations from stored provenance](#step-4-citations-from-stored-provenance) (done)
 - [Step 5: The `lookup_exposures` tool](#step-5-the-lookup_exposures-tool) (done)
 - [Step 6: Model interface and the scripted model](#step-6-model-interface-and-the-scripted-model) (done)
-- [Step 7: The tool registry](#step-7-the-tool-registry) (not-started)
+- [Step 7: The tool registry](#step-7-the-tool-registry) (done)
 - [Step 8: Answer validation](#step-8-answer-validation) (not-started)
 - [Step 9: The run loop](#step-9-the-run-loop) (not-started)
 <!-- toc:end -->
@@ -227,7 +227,7 @@ inputs, and raises a clear error when its script is exhausted. The gate must pas
 
 ## Step 7: The tool registry
 
-**Status:** not-started
+**Status:** done
 
 Section 11 says tools are registered in an allowlist, `tools/registry.py`. This step adds it.
 `run_tool` takes a validated `LookupExposuresCall` or `SearchPolicyCall`, the caller's read-only
@@ -238,8 +238,11 @@ says whether a source id exists in the tables the tools cite (`exposures.row_id`
 `snapshots.snapshot_id`), so answer validation can check every citation's source without knowing
 the schema. A `none` call is not a tool and never reaches the registry; the run loop handles it.
 
-Files (2): `tools/registry.py` and `tools/tests/test_registry.py`. Estimated size: about 120
-lines.
+The sample-database and read-only connection fixtures, now needed by two tool test modules,
+moved from `test_exposures.py` into `tools/tests/conftest.py`.
+
+Files (4): `tools/registry.py`, `tools/tests/test_registry.py`, `tools/tests/conftest.py` (new)
+and `tools/tests/test_exposures.py` (fixtures removed). Size: about 120 lines added.
 
 The step is done when tests show that a `lookup_exposures` call returns the same result as calling
 the tool directly (KA-1), that the user id is passed through (KA-4 is denied for `sean`), that a

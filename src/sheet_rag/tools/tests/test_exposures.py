@@ -1,6 +1,5 @@
 """Tests for `lookup_exposures` against the sample database."""
 
-from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -14,17 +13,6 @@ from sheet_rag.tests.builders import sample_database
 from sheet_rag.tools.exposures import EXPOSURE_SQL, StoredAmountError, lookup_exposures
 
 YEAR_END = date(2026, 12, 31)
-
-
-@pytest.fixture(scope="module")
-def sample_db(pytestconfig: pytest.Config, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return sample_database(pytestconfig.rootpath, tmp_path_factory.mktemp("db") / "sample.duckdb")
-
-
-@pytest.fixture
-def connection(sample_db: Path) -> Iterator[duckdb.DuckDBPyConnection]:
-    with duckdb.connect(str(sample_db), read_only=True) as connection:
-        yield connection
 
 
 @pytest.fixture
