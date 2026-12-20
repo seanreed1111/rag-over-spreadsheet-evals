@@ -60,7 +60,7 @@ or dropping tests.
 - [Step 39: `evaluate --live`](#step-39-evaluate---live) (done)
 - [Step 40: Live tests and the first real eval report](#step-40-live-tests-and-the-first-real-eval-report) (done)
 - [Step 41: The practice workbook](#step-41-the-practice-workbook) (done)
-- [Step 42: `sheet-rag fixtures build`](#step-42-sheet-rag-fixtures-build) (not-started)
+- [Step 42: `sheet-rag fixtures build`](#step-42-sheet-rag-fixtures-build) (done)
 - [Step 43: Docling findings](#step-43-docling-findings) (not-started)
 - [Step 44: The Docling reader](#step-44-the-docling-reader) (not-started)
 - [Step 45: The XLSX loader](#step-45-the-xlsx-loader) (not-started)
@@ -1153,7 +1153,7 @@ nothing hidden and no formulas. The gate must pass.
 
 ## Step 42: `sheet-rag fixtures build`
 
-**Status:** not-started
+**Status:** done
 
 Section 17's `sheet-rag fixtures build` writes the fixtures to `artifacts/fixtures/xlsx/` for
 inspection by hand. `cli.py` is 305 lines and lesson 6 adds two more commands to it, so this
@@ -1163,6 +1163,8 @@ way.
 
 Files (5): `commands/__init__.py`, `commands/fixtures.py`, `commands/tests/__init__.py`,
 `commands/tests/test_fixtures.py` and `cli.py`. Size: about 90 lines.
+
+As built: `commands/fixtures.py` is a Typer sub-app with one command, `build --data data --out artifacts/fixtures/xlsx`, which prints one `wrote <path>` line per workbook. `cli.py` gained two lines: the import and `app.add_typer(fixtures.app, name="fixtures")`. The tests go through the top-level app, so they also show that the command is registered.
 
 The step is done when a test runs `sheet-rag fixtures build --out DIR` and finds
 `practice.xlsx` there with the four sheets, `cli.py` has grown by a few lines only, and the

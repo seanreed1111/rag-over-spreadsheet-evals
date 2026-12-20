@@ -14,6 +14,7 @@ import duckdb
 import typer
 from pydantic import SecretStr
 
+from sheet_rag.commands import fixtures
 from sheet_rag.config import Settings
 from sheet_rag.contracts.models import (
     Case,
@@ -60,6 +61,7 @@ app = typer.Typer(
     help="Evaluation-first RAG over spreadsheet and policy data, with citations.",
     no_args_is_help=True,
 )
+app.add_typer(fixtures.app, name="fixtures")
 
 
 class FormatChoice(StrEnum):
