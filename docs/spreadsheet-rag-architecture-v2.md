@@ -1199,8 +1199,19 @@ Each lesson ends with its exit check passing. Do not start the next lesson while
 - `evaluation/scoring.py` and `evaluation/report.py` with a stub harness that returns `failed` for
   everything.
 
-**Exit:** `sheet-rag evaluate` runs and reports `0/11` on every stage except `completed` for KA-6;
-`ruff` and `ty` pass.
+**Exit:** `sheet-rag evaluate` runs and reports these counts for the stub, which answers `failed`
+(reason `model_error`) with no value, no citations and no routing: parse 0/11, route 0/11,
+retrieval 0/11, status 1/11, reason 0/11, value 8/11, citations 5/11, citation_verified 5/11,
+schema_valid 11/11, completed 1/11. `ruff` and `ty` pass.
+
+> [!NOTE]
+> **Changed 2026-12-20** (Decision 7 in `docs/DECISIONS.md`). This exit check used to say "`0/11`
+> on every stage except `completed` for KA-6". Honest scoring cannot give that: a stage the run
+> never reached fails (parse, route, retrieval), but an empty answer meets an empty expectation.
+> So KA-6 also passes `status`, the 8 cases that expect no value pass `value`, the 5 that expect no
+> sources or locations pass `citations` and `citation_verified`, and `schema_valid` passes because
+> the stub produces no model output to fail. `src/sheet_rag/tests/test_cli.py` asserts these
+> counts exactly.
 
 ### Lesson 2: Load and validate the CSVs
 

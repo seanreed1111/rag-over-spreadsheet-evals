@@ -1,0 +1,77 @@
+"""Tests for building, writing and summarizing the eval report."""
+
+from pathlib import Path
+
+from sheet_rag.contracts.models import EvalReport, FormatRun, RunRecord
+from sheet_rag.evaluation.report import (
+    build_report,
+    dataset_hash,
+    git_commit,
+    summarize,
+    write_report,
+)
+from sheet_rag.evaluation.scoring import score_case
+from sheet_rag.tests.builders import csv_citation, failed_answer, make_case
+
+
+def _report(tmp_path: Path) -> EvalReport:
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "a.csv").write_text("x\n1\n", encoding="utf-8")
+    result = score_case(
+        make_case(), RunRecord(answer=failed_answer()), run_format="csv", parse_ok=False
+    )
+    return build_report(
+        FormatRun(format="csv"), [result], project_root=tmp_path, dataset_dirs=[data]
+    )
+
+
+def test_report_round_trips_through_json_with_answers(tmp_path: Path) -> None:
+    report = _report(tmp_path)
+    path = write_report(report, tmp_path / "reports")
+    assert path.name.startswith("eval-")
+    assert path.name.endswith("-csv.json")
+    restored = EvalReport.model_validate_json(path.read_text(encoding="utf-8"))
+    assert restored == report
+    assert restored.cases[0].answer.reason == "model_error"
+
+
+def test_report_records_versions_and_no_git_outside_a_repo(tmp_path: Path) -> None:
+    report = _report(tmp_path)
+    assert set(report.dependency_versions) == {"docling", "duckdb", "pydantic"}
+    assert report.git_commit is None
+    assert len(report.dataset_hash) == 64
+
+
+def test_summary_shows_counts_with_denominators(tmp_path: Path) -> None:
+    summary = summarize(_report(tmp_path))
+    assert summary.splitlines()[0] == "format csv: 1 cases"
+    assert "route" in summary
+    assert "0/1" in summary
+    assert "%" not in summary
+
+
+def test_dataset_hash_changes_when_a_file_changes(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "a.csv").write_text("x\n1\n", encoding="utf-8")
+    before = dataset_hash([data])
+    (data / "a.csv").write_text("x\n2\n", encoding="utf-8")
+    assert dataset_hash([data]) != before
+
+
+def test_git_commit_follows_head_to_a_loose_or_packed_ref(tmp_path: Path) -> None:
+    git = tmp_path / ".git"
+    (git / "refs/heads").mkdir(parents=True)
+    (git / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (git / "packed-refs").write_text("abc123 refs/heads/main\n", encoding="utf-8")
+    assert git_commit(tmp_path) == "abc123"
+    (git / "refs/heads/main").write_text("def456\n", encoding="utf-8")
+    assert git_commit(tmp_path) == "def456"
+
+
+def test_report_keeps_citations_with_locations_and_quotes(tmp_path: Path) -> None:
+    citation = csv_citation()
+    assert citation.quote in citation.model_dump_json()
+    report = _report(tmp_path)
+    assert report.cases[0].answer.citations == []

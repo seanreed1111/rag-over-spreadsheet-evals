@@ -5,7 +5,16 @@ is written as prose, not as a table. The first line under each step's heading gi
 which is one of `not-started`, `started` or `done`.
 
 New steps are added at the end, numbered in order. When a step's status changes, update its
-status line and, if useful, add a sentence saying what was done or what changed.
+status line and, if useful, add a sentence saying what was done or what changed. The contents
+list below links to every step and shows its status; it is updated whenever a step is added or
+changes status.
+
+<!-- toc:start -->
+## Contents
+
+- [Step 1: Project scaffold](#step-1-project-scaffold) (done)
+- [Step 2: Contracts and the eval loader](#step-2-contracts-and-the-eval-loader) (done)
+<!-- toc:end -->
 
 <!--
 Template for a new step:
@@ -57,7 +66,7 @@ warnings as errors, and CPU-only torch. It was adapted to keep Hatchling and the
 
 ## Step 2: Contracts and the eval loader
 
-**Status:** not-started
+**Status:** done
 
 This step finishes lesson 1. Write every boundary model from section 7 in
 `src/sheet_rag/contracts/models.py` before any logic. That means the `Status` and `Reason` enums;
@@ -76,3 +85,12 @@ every case, wired to a `sheet-rag evaluate` command.
 The step is done when `sheet-rag evaluate` runs and reports `0/11` on every stage, except
 `completed`, where KA-6 passes because it expects `failed`. Counts are shown with denominators.
 `uv run pytest`, ruff and ty must all pass, and `docs/DECISIONS.md` gets an entry for the step.
+
+Progress on 2026-12-20: all the work is in place and the gate passes (format, ruff, ty, 56
+tests); `uv build` shows no `tests/` folders. `sheet-rag evaluate` runs for one format or both
+and writes a JSON report per format to `artifacts/reports/`. The exit check as first written
+(0/11 on every stage) cannot be met with honest scoring. Decision 7 accepted the actual counts
+instead: parse 0/11, route 0/11, retrieval 0/11, status 1/11, reason 0/11, value 8/11,
+citations 5/11, citation_verified 5/11, schema_valid 11/11 and completed 1/11. Section 21 of the
+architecture was updated to match, with a dated note. Done on 2026-12-20. Decisions
+8 to 10 record what the code adds to section 7 and what the stub and the report leave out.

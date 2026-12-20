@@ -3,7 +3,23 @@
 A running log of design decisions: where the coding agent helped, where it was overridden, and
 why. Each decision is marked `resolved` or `unresolved` on the first line under its heading.
 Its **Resolution** section gives the outcome, or `None` while it is still open. New decisions are
-added at the end, numbered in order.
+added at the end, numbered in order. The contents list below links to every decision and shows
+its status; it is updated whenever a decision is added or resolved.
+
+<!-- toc:start -->
+## Contents
+
+- [Decision 1: Dependency versions](#decision-1-dependency-versions) (resolved)
+- [Decision 2: Minimum Python version](#decision-2-minimum-python-version) (resolved)
+- [Decision 3: Keep the beads folder out of the sdist](#decision-3-keep-the-beads-folder-out-of-the-sdist) (resolved)
+- [Decision 4: CLI before its commands exist](#decision-4-cli-before-its-commands-exist) (resolved)
+- [Decision 5: Tool config from agent-setup/pyproject-small.toml](#decision-5-tool-config-from-agent-setuppyproject-smalltoml) (resolved)
+- [Decision 6: Bring the architecture doc in line with the project](#decision-6-bring-the-architecture-doc-in-line-with-the-project) (resolved)
+- [Decision 7: Lesson 1 exit check cannot read 0/11 on every stage](#decision-7-lesson-1-exit-check-cannot-read-011-on-every-stage) (resolved)
+- [Decision 8: Contract details beyond section 7](#decision-8-contract-details-beyond-section-7) (resolved)
+- [Decision 9: What the lesson 1 stub reports](#decision-9-what-the-lesson-1-stub-reports) (resolved)
+- [Decision 10: Lesson 1 scope of the eval report](#decision-10-lesson-1-scope-of-the-eval-report) (resolved)
+<!-- toc:end -->
 
 <!--
 Template for a new decision:
@@ -104,3 +120,73 @@ it as written and treating this log as the record of where the project departs f
 **Resolution:** Leave the architecture doc as written; this log records where the project
 departs from it. Read the architecture together with this log: where they disagree, the newest
 resolved decision here wins.
+
+Exception: section 21's lesson 1 exit check was edited on 2026-12-20, by request (Decision 7).
+
+## Decision 7: Lesson 1 exit check cannot read 0/11 on every stage
+
+**Status:** resolved
+
+2026-12-20, Step 2. Section 21 says lesson 1 ends when `sheet-rag evaluate` reports `0/11` on
+every stage except `completed`, where KA-6 passes. With honest scoring that cannot happen. The
+stub answers `failed` with no value, no citations and no routing, and an empty answer meets an
+empty expectation: KA-6 also passes `status`, eight cases expect no value, and five expect no
+sources or locations. The actual counts, worked out by hand and asserted in
+`src/sheet_rag/tests/test_cli.py`, are: parse 0/11, route 0/11, retrieval 0/11, status 1/11,
+reason 0/11, value 8/11, citations 5/11, citation_verified 5/11, schema_valid 11/11 and
+completed 1/11. Route and retrieval are 0/11 because a stage the run never reached fails. The
+options are to accept these counts as the lesson 1 exit check, or to have every stage fail when
+the run never reached it, which would give 0/11 everywhere except completed but would also
+change how real `failed` runs such as KA-6 are scored.
+
+**Resolution:** Accepted the actual counts as the lesson 1 exit check; scoring is unchanged. The
+exit check in section 21 of `docs/spreadsheet-rag-architecture-v2.md` was rewritten to list these
+counts, with a dated note giving the old wording and the reason. This is an exception to
+Decision 6, made by request.
+
+## Decision 8: Contract details beyond section 7
+
+**Status:** resolved
+
+2026-12-20, Step 2. Section 7 leaves some details open, and scoring needed a few things it does
+not define.
+
+**Resolution:**
+
+- Added `RunRecord`: the answer, plus the tool call, tool result, model call count,
+  schema-validity flag and latency that scoring needs for `route`, `retrieval` and
+  `schema_valid`. Section 7.6 has no model for what a run returns besides the `Answer`.
+- Added `Stage`, `StageCount` and the `ToolName`, `SourceFormat`, `TableName` and `Fault`
+  aliases, so stage names and literals are defined once.
+- Every contract inherits from one `Frozen` base, with `extra="forbid", frozen=True`. Section 7
+  asks for that on input and evidence models only; nothing needs to mutate the others.
+- `Citation.location_label` uses each location's `file` field as given, so policy labels read
+  `data/policies/POL-001.md:3-4`, not the section's example `POL-001.md:3-4`. The CSV example
+  already uses the full path.
+- `PolicyLocation` rejects `line_end` before `line_start`, and `Case` rejects a status that
+  disagrees with its reason or value. These catch typos in the case files.
+
+## Decision 9: What the lesson 1 stub reports
+
+**Status:** resolved
+
+2026-12-20, Step 2. The stub has to return `failed` with a reason, and the `Reason` enum has no
+"not implemented".
+
+**Resolution:** `run_question` returns `failed` with reason `model_error` and the explanation
+"The harness is not implemented yet (lesson 1 stub)." It ignores the case's `fault`, so KA-6 does
+not get its expected `model_timeout`. Lesson 3 replaces the stub.
+
+## Decision 10: Lesson 1 scope of the eval report
+
+**Status:** resolved
+
+2026-12-20, Step 2. Section 15.7 lists more than lesson 1 can fill in.
+
+**Resolution:** The report has the timestamp, project version, git commit (read from `.git`
+without running git), Docling, DuckDB and Pydantic versions, a SHA-256 of `data/` and `evals/`,
+the format run, stage counts and every case with its full answer. Not yet included: the
+model id (no model until lesson 5); retrieval settings and budgets (lessons 4 and 5);
+must-not-ship checks (section 15.5, which needs the index and the section 13.1 rules); and
+parity (lesson 6). `citation_verified` passes only when nothing is cited and nothing is
+expected, because the independent verifier arrives in lesson 2.
