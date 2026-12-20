@@ -30,6 +30,9 @@ or dropping tests.
 - [Step 9: The run loop](#step-9-the-run-loop) (done)
 - [Step 10: Stub out `search_policy`](#step-10-stub-out-search_policy) (done)
 - [Step 11: Skip the runs for a format that did not ingest](#step-11-skip-the-runs-for-a-format-that-did-not-ingest) (done)
+- [Step 12: Per-case model scripts for the eval](#step-12-per-case-model-scripts-for-the-eval) (not-started)
+- [Step 13: Logical locations for citations](#step-13-logical-locations-for-citations) (not-started)
+- [Step 14: Score `citation_verified` with the independent check](#step-14-score-citation_verified-with-the-independent-check) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -358,10 +361,68 @@ The step is done when tests show that a case that was not run fails every stage 
 naming ingestion, that `evaluate --format both` reports 0/11 on every XLSX stage and the
 unchanged counts for CSV, and that the gate passes.
 
+## Step 12: Per-case model scripts for the eval
+
+**Status:** not-started
+
+Until now `evaluate` runs every case with an empty model script, so every run fails. This step
+adds `evaluation/scripts.py`, which gives each case the raw outputs a correct model would produce:
+the routing call as `ToolCall` JSON (the counterparty and date taken from the question) and, where
+the tool finds something, the explainer's `DraftAnswer` JSON citing the evidence. They are written
+as raw text, exactly as a model would send it, so the run loop's parsing and validation are
+exercised. A case with a `fault` (KA-6) gets the matching scripted fault instead. A case with no
+script gets an empty one, which fails visibly as `model_error` naming the exhausted script. The
+scripts encode routing and explanation only: values, statuses and citations still come from the
+tools and the answer validation, so a correct score here is earned by the code.
+
+Files (4): `evaluation/scripts.py`, `evaluation/tests/test_scripts.py`, `cli.py` and
+`tests/test_cli.py` (new expected counts). Estimated size: about 200 lines.
+
+The step is done when tests show that every case has a script that parses as the model output
+the run loop expects, that KA-6's script is a timeout, and that `evaluate` reports the new CSV
+counts, worked out case by case in the test. The gate must pass.
+
+## Step 13: Logical locations for citations
+
+**Status:** not-started
+
+The `citation_verified` stage (section 15.2) passes when every citation passes the independent
+check and maps to the case's `expected_locations`. Those name logical rows, such as
+`exposures:EXP-002` or `POL-001:3-4`, so that one expectation file serves both formats. This step
+adds the mapping to `evaluation/citations.py`: a `CitationChecker`, built from the project root and
+the manifest's file-to-table map, that returns for each citation its logical location and the
+result of the independent check. A CSV citation maps to `<table>:<source id>` by its file; a
+policy citation maps to `<document>:<line range>`. An XLSX citation, or a file the manifest does
+not name, maps to nothing and is reported as unmapped, never guessed.
+
+Files (2): `evaluation/citations.py` and `evaluation/tests/test_citations.py`. Estimated size:
+about 120 lines.
+
+The step is done when tests show that the EXP-002 citation maps to `exposures:EXP-002` and
+passes, that the snapshot citation maps to `snapshots:SNAP-2026-12-31`, that a policy citation
+maps to `POL-001:3-3`, that a citation to a file outside the manifest is unmapped, and that a
+citation whose quote does not match its line fails the check. The gate must pass.
+
+## Step 14: Score `citation_verified` with the independent check
+
+**Status:** not-started
+
+This step replaces the lesson 1 placeholder for `citation_verified` in `evaluation/scoring.py`.
+`score_case` receives the `CitationChecker` from Step 13. The stage passes when every citation
+passes the independent check and the set of their logical locations equals the case's
+`expected_locations`; the detail names each failed check or each missing or extra location. A
+case with no citations passes only when it expects no locations. `evaluate` builds the checker
+from each format's manifest.
+
+Files (4): `evaluation/scoring.py`, `evaluation/tests/test_scoring.py`, `cli.py` and
+`tests/test_cli.py`. Estimated size: about 150 lines.
+
+The step is done when tests show that the KA-1 citations pass, that a citation with a wrong quote
+or an unexpected location fails with that named in the detail, and that `evaluate` reports the
+new `citation_verified` count. The gate must pass.
+
 After these steps, lesson 3 still needs:
 
-- per-case scripts for the eval, so `sheet-rag evaluate` runs the scripted model case by case,
-  together with the `citation_verified` stage using the independent check;
 - the must-not-ship checks;
 - the BDD answer-contract scenarios.
 
