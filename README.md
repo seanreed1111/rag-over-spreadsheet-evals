@@ -140,7 +140,9 @@ must-not-ship hits.
   The ranges are still marked `table_level` until a test has checked every row's range against
   openpyxl.
 - **Not yet:** verified ranges, format parity, parity in the eval reports and `inspect` for XLSX
-  (the rest of lesson 6), and lesson 7's XLSX trap fixtures.
+  (the rest of lesson 6), the `report` command that compares two eval reports, lesson 7's XLSX
+  trap fixtures, and lesson 8's optional extensions. Every remaining step is planned in
+  `docs/steps_log.md` (Steps 51 to 74).
 
 ## Current eval score
 
