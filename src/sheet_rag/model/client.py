@@ -1,0 +1,209 @@
+"""The Mistral chat model (architecture §12.1, §12.2): the second `ChatModel`, after the scripted.
+
+`MistralClient` posts each call to `{base_url}/chat/completions` on an `httpx.AsyncClient`, with
+temperature 0 and the strict JSON schema of Decision 24, and returns the reply text with the
+model id the API reported. It does not validate the reply: the run loop does that, and repairs.
+Failures are retried by `RetryPolicy`. Timeouts that outlast the retries raise
+`ModelTimeoutError`; every other failure raises `ModelError`. No message it raises contains the
+key or the request headers: an API error is described by its status, type and message only.
+
+Tests pass an `httpx.MockTransport` and a `Pacing` that does not sleep, so no request leaves the
+machine and no test waits.
+"""
+
+import asyncio
+import json
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from http import HTTPStatus
+from types import TracebackType
+from typing import Self
+
+import httpx
+from pydantic import SecretStr
+
+from sheet_rag.config import Settings
+from sheet_rag.contracts.models import Request, ToolResult
+from sheet_rag.model.base import CallKind, ModelError, ModelOutput, ModelTimeoutError, Repair
+from sheet_rag.model.prompts import (
+    ChatMessage,
+    explainer_messages,
+    response_format,
+    router_messages,
+)
+from sheet_rag.model.retry import RetryPolicy, is_retryable_status
+
+
+def _utc_now() -> datetime:
+    return datetime.now(tz=UTC)
+
+
+@dataclass(frozen=True)
+class ClientConfig:
+    """Which model to call, where, and how patiently."""
+
+    model: str
+    base_url: str
+    request_timeout_s: float
+    retry: RetryPolicy
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> Self:
+        """The client's configuration from the project's settings."""
+        return cls(
+            model=settings.model,
+            base_url=str(settings.mistral_base_url),
+            request_timeout_s=settings.request_timeout_s,
+            retry=RetryPolicy(max_retries=settings.max_retries),
+        )
+
+
+@dataclass(frozen=True)
+class Pacing:
+    """How the client waits between retries and reads the time: real by default."""
+
+    sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep)
+    clock: Callable[[], datetime] = field(default=_utc_now)
+
+
+class _FailedAttemptError(Exception):
+    """One attempt that may be retried; `timed_out` marks a timeout."""
+
+    def __init__(self, detail: str, *, timed_out: bool, retry_after: str | None = None) -> None:
+        super().__init__(detail)
+        self.timed_out = timed_out
+        self.retry_after = retry_after
+
+
+class MistralClient:
+    """Route and explain with a Mistral chat model. Use it as an async context manager."""
+
+    def __init__(
+        self,
+        api_key: SecretStr,
+        config: ClientConfig,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        pacing: Pacing | None = None,
+    ) -> None:
+        self.config = config
+        self._pacing = pacing or Pacing()
+        self._http = httpx.AsyncClient(
+            base_url=config.base_url,
+            headers={"Authorization": f"Bearer {api_key.get_secret_value()}"},
+            timeout=config.request_timeout_s,
+            transport=transport,
+        )
+
+    async def __aenter__(self) -> Self:
+        """The client, ready to call."""
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        """Close the HTTP connection pool."""
+        await self._http.aclose()
+
+    async def route(self, request: Request, *, repair: Repair | None = None) -> ModelOutput:
+        """Choose a tool for the request; the reply should be a `ToolCall` as JSON."""
+        return await self._complete(CallKind.ROUTE, router_messages(request, repair))
+
+    async def explain(
+        self, request: Request, result: ToolResult, *, repair: Repair | None = None
+    ) -> ModelOutput:
+        """Explain the tool result; the reply should be a `DraftAnswer` as JSON."""
+        return await self._complete(CallKind.EXPLAIN, explainer_messages(request, result, repair))
+
+    async def _complete(self, kind: CallKind, messages: list[ChatMessage]) -> ModelOutput:
+        """One call, retried by the policy; raises when every attempt failed."""
+        body: dict[str, object] = {
+            "model": self.config.model,
+            "temperature": 0,
+            "messages": [message.model_dump() for message in messages],
+            "response_format": response_format(kind),
+        }
+        retry = self.config.retry
+        outcome = await self._try(body)
+        for retry_number in range(retry.max_retries):
+            if isinstance(outcome, ModelOutput):
+                return outcome
+            now = self._pacing.clock()
+            await self._pacing.sleep(retry.delay_s(retry_number, outcome.retry_after, now))
+            outcome = await self._try(body)
+        if isinstance(outcome, ModelOutput):
+            return outcome
+        detail = f"{outcome} (after {retry.max_retries + 1} attempt(s))"
+        raise ModelTimeoutError(detail) if outcome.timed_out else ModelError(detail)
+
+    async def _try(self, body: dict[str, object]) -> ModelOutput | _FailedAttemptError:
+        """One attempt: the reply, or the failure if it is worth retrying."""
+        try:
+            return await self._attempt(body)
+        except _FailedAttemptError as error:
+            return error
+
+    async def _attempt(self, body: dict[str, object]) -> ModelOutput:
+        """One HTTP call: the reply, or `_FailedAttemptError` if worth retrying."""
+        try:
+            response = await self._http.post("/chat/completions", json=body)
+        except httpx.TimeoutException as error:
+            detail = f"Mistral timed out: {type(error).__name__}"
+            raise _FailedAttemptError(detail, timed_out=True) from None
+        except httpx.TransportError as error:
+            detail = f"could not reach Mistral: {type(error).__name__}"
+            raise _FailedAttemptError(detail, timed_out=False) from None
+        if response.status_code == HTTPStatus.OK:
+            return _model_output(response)
+        detail = _describe_error(response)
+        if is_retryable_status(response.status_code):
+            retry_after = response.headers.get("retry-after")
+            raise _FailedAttemptError(detail, timed_out=False, retry_after=retry_after)
+        raise ModelError(detail)
+
+
+def _model_output(response: httpx.Response) -> ModelOutput:
+    """The reply text and model id from a 200 response, checked for shape."""
+    data = _json_object(response)
+    choices = data.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        msg = "Mistral reply has no choices"
+        raise ModelError(msg)
+    choice = choices[0]
+    message = choice.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    model = data.get("model")
+    if not isinstance(content, str) or not isinstance(model, str):
+        msg = "Mistral reply has no message content or model id"
+        raise ModelError(msg)
+    if choice.get("finish_reason") == "error":
+        msg = "Mistral ended the reply with an error"
+        raise ModelError(msg)
+    return ModelOutput(text=content, model=model)
+
+
+def _describe_error(response: httpx.Response) -> str:
+    """An API error as status, type and message; never the request or its headers."""
+    try:
+        data = _json_object(response)
+    except ModelError:
+        return f"Mistral returned {response.status_code}"
+    kind, message = data.get("type"), data.get("message")
+    parts = [str(part) for part in (kind, message) if isinstance(part, str)]
+    return f"Mistral returned {response.status_code}: {': '.join(parts)}".rstrip(": ")
+
+
+def _json_object(response: httpx.Response) -> dict[str, object]:
+    try:
+        data = json.loads(response.text)
+    except json.JSONDecodeError:
+        msg = f"Mistral returned {response.status_code} with a body that is not JSON"
+        raise ModelError(msg) from None
+    if not isinstance(data, dict):
+        msg = f"Mistral returned {response.status_code} with a body that is not a JSON object"
+        raise ModelError(msg)
+    return {str(key): value for key, value in data.items()}

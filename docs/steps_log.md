@@ -50,7 +50,7 @@ or dropping tests.
 - [Step 29: Settings and the Mistral key](#step-29-settings-and-the-mistral-key) (done)
 - [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (done)
 - [Step 31: The retry policy](#step-31-the-retry-policy) (done)
-- [Step 32: The Mistral client](#step-32-the-mistral-client) (not-started)
+- [Step 32: The Mistral client](#step-32-the-mistral-client) (done)
 - [Step 33: Each model call recorded in the run](#step-33-each-model-call-recorded-in-the-run) (not-started)
 - [Step 34: Traces, with redaction](#step-34-traces-with-redaction) (not-started)
 - [Step 35: The `ask` command](#step-35-the-ask-command) (not-started)
@@ -921,7 +921,7 @@ the backoff, and the cap applied. The gate must pass.
 
 ## Step 32: The Mistral client
 
-**Status:** not-started
+**Status:** done
 
 This step adds `MistralClient` in `model/client.py`, the second `ChatModel` after the scripted
 one. It posts to `{base_url}/chat/completions` on an `httpx.AsyncClient` with the bearer key,
@@ -933,6 +933,8 @@ the request headers. The client never validates the reply itself; the run loop d
 
 Files (2): `model/client.py` and `model/tests/test_client.py`. Size: about 300 lines, most of it
 `httpx.MockTransport` tests.
+
+As built (3 files, about 420 lines, with a line of `docs/mistral-findings.md` corrected). Rather than one constructor with eight parameters, the client takes its key, a `ClientConfig` (model, base URL, timeout, `RetryPolicy`, built from `Settings` by `ClientConfig.from_settings`) and, for tests, a transport and a `Pacing` (sleep and clock). Each attempt returns the reply or the failure, so the retry loop has no unreachable branch. When failures are mixed, the last one decides: a timeout after a 5xx ends as `model_timeout`, a 5xx after a timeout as `model_error`. A finish reason of `error` is a model error; a reply cut short goes to the run loop as text and fails validation there.
 
 The step is done when MockTransport tests show a routed reply and an explained reply with the
 returned model id, the request body (model, temperature 0, response format, messages) and the

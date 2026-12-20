@@ -67,5 +67,6 @@ Request (https://docs.mistral.ai/api/endpoint/chat, and the probe): `model`, `me
 roles `system`, `user` and `assistant`, `temperature` (the client sends 0), `max_tokens`,
 `response_format`, and `random_seed`, which exists but is not needed. Response: `id`, `model`,
 `choices[0].message.content` (the JSON text), `choices[0].finish_reason` (`stop`, `length`,
-`model_length`, `error` or `tool_calls`) and `usage`. A reply whose finish reason is not `stop`
-is treated as invalid output, so it gets the run loop's repair.
+`model_length`, `error` or `tool_calls`) and `usage`. A finish reason of `error` fails the call
+as a model error. Any other reply goes to the run loop as text: a reply cut short (`length`) is
+almost always invalid JSON, so it fails validation and gets the run loop's repair.
