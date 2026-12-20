@@ -1,0 +1,144 @@
+[project]
+name = "sheet-rag"
+version = "0.1.0"
+description = "Evaluation-first RAG over spreadsheet (CSV/XLSX) and policy data, with citations"
+readme = "README.md"
+authors = [
+    { name = "Sean Reed", email = "seanreed1111@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "docling>=2.159.1",
+    "duckdb>=2.0.1",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "rank-bm25>=0.2.2",
+    "torch>=2.16.0",
+    "torchvision>=0.29.2",
+    "typer>=0.27.3",
+]
+
+[project.scripts]
+sheet-rag = "sheet_rag.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-bdd>=9.0.1",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
+]
+eval = [
+    "openpyxl>=3.1.5",
+]
+
+[tool.uv]
+package = true
+default-groups = ["dev", "eval"]
+
+# CPU-only PyTorch for Docling's models. The PyPI build of torch pulls in ~3 GB
+# of CUDA libraries that are useless without a GPU. uv applies these sources
+# only to direct dependencies, so torch and torchvision are listed in
+# [project] dependencies even though only Docling uses them.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+# --------------------------------------------------------------- hatch ----
+[tool.hatch.build.targets.wheel]
+exclude = ["**/tests"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["**/tests", "/.beads"]
+
+# ---------------------------------------------------------------- ruff ----
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+include = ["pyproject.toml", "src/**/*.py"]
+src = ["src"]
+
+[tool.ruff.lint]
+# Strategy: everything on, then a short list of justified ignores.
+select = ["ALL"]
+ignore = [
+    "COM812",  # trailing commas: conflicts with `ruff format` (ruff docs)
+    "ISC001",  # implicit string concat: conflicts with `ruff format` (ruff docs)
+    "D203",    # incompatible with D211 (no blank line before class docstring)
+    "D213",    # incompatible with D212 (summary on first docstring line)
+    "D100",    # module docstrings: noise for small modules
+    "D104",    # package __init__ docstrings: same reason
+    "D105",    # magic-method docstrings: __eq__ etc. are self-describing
+    "D107",    # __init__ docstrings: document the class instead
+    "CPY001",  # per-file copyright headers: the repo LICENSE file covers it
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests live next to the code in src/**/tests/ (packages, so INP001 does not fire).
+"src/**/tests/**/*.py" = [
+    "S101",     # pytest uses bare assert
+    "PLR2004",  # literal expected values are fine in tests
+    "D",        # test names are the documentation
+    "TID251",   # tests may use openpyxl to build fixtures and check citations
+]
+"src/sheet_rag/evaluation/**" = [
+    "TID251",   # evaluation is the one application package allowed to use openpyxl
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["sheet_rag"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"typing.cast".msg = "Narrow the type with isinstance (raise on mismatch); do not cast."
+"openpyxl".msg = "openpyxl is allowed only in sheet_rag.evaluation and tests"
+"pandas".msg = "pandas is not used in this project"
+
+# ------------------------------------------------------------------ ty ----
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["src"]
+
+[tool.ty.rules]
+# Every rule is an error, including rules that are off or warn-only by
+# default (unsound-return, unsound-assignment, possibly-missing-attribute,
+# missing-override-decorator, non-exhaustive-match, deprecated, ...).
+all = "error"
+
+[tool.ty.analysis]
+# `# type: ignore` stops working. The only suppression is
+# `# ty: ignore[rule-name]`, and a bare `# ty: ignore` is itself an error
+# (blanket-ignore-comment). Unused suppressions are errors too.
+respect-type-ignore-comments = false
+
+[tool.ty.terminal]
+error-on-warning = true
+
+# -------------------------------------------------------------- pytest ----
+[tool.pytest]
+# pytest 9 reads this native-TOML table.
+# strict = strict_config + strict_markers + strict_xfail + strict_parametrization_ids
+strict = true
+testpaths = ["src"]
+addopts = ["-ra", "--import-mode=importlib"]
+filterwarnings = ["error"]  # any warning fails the run
+markers = [
+    "live: calls the real Mistral API (needs MISTRAL_API_KEY; costs tokens)",
+]
