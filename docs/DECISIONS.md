@@ -636,16 +636,16 @@ range (`practice.xlsx!exposures!A3:E3`).
 2026-12-20, after Step 58. You asked to skip everything before Step 70 and go on from there.
 That skips the rest of lesson 7's trap workbooks (Steps 59 to 67), and two of lesson 8's
 optional steps: the comparison of Docling's CSV input with the native loader (Step 68) and the
-hold-out cases (Step 69). Steps 70 to 75 need nothing from them: they build only on the eval, the
-reports, Step 56's `report` command, and each other. Step 73 judges vector search on the labeled
+hold-out cases (Step 69). Steps 70 to 77 need nothing from them: they build only on the eval, the
+reports, Step 56's `report` command, and each other. Step 75 judges vector search on the labeled
 policy cases KA-5 and X-5. Hold-out cases would have added cases the prompts were not tuned on,
-so without them that judgment rests on two tuned cases. Step 76 checks section 22's list, which
+so without them that judgment rests on two tuned cases. Step 78 checks section 22's list, which
 includes "every XLSX trap passes or fails explicitly as expected", so that item cannot pass
 while the traps are skipped. No reordering step is needed.
 
 **Resolution:** Steps 59 to 69 stay in the log as `not-started`, each with a note pointing here,
 and can be picked up later in any order (Steps 61 and 64 still wait on Decisions 27 and 26). Work
-goes on from Step 70. Step 76 reports the trap item, lesson 7's findings and the hold-out cases as
+goes on from Step 70. Step 78 reports the trap item, lesson 7's findings and the hold-out cases as
 deferred, not as passing, and the README's limitations say lesson 7 is incomplete. The trap
 harness from Step 58 stays in the suite with its one trap.
 
@@ -653,19 +653,27 @@ harness from Step 58 stays in the suite with its one trap.
 
 **Status:** resolved
 
-2026-12-20, Step 70. Lesson 8's vector search needs a store for policy-passage and query vectors,
-and a way to rank passages by similarity. The probe of the live API found that `mistral-embed`
-returns 1024-dimension vectors of unit length, so cosine similarity is a plain dot product. The
-corpus is the policy sentences: a few dozen at most. The options:
+2026-12-20, Step 70. Lesson 8's vector search needs a store for the policy-passage vectors and a
+way to rank passages by similarity. The probe of the live API found that `mistral-embed` returns
+1024-dimension vectors of unit length, so cosine similarity is an inner product. The corpus is
+the policy sentences: a few dozen at most. The options:
 
-1. Plain Python: a JSON cache file per model under `artifacts/embeddings/`, keyed by the hash
-   of model and text, and a dot product in a generator. No new dependency.
-2. DuckDB: store vectors in a `FLOAT[1024]` column and rank with `array_cosine_similarity`.
-   DuckDB is already a dependency, but this ties the policy index to the database, which today
-   holds only the spreadsheet tables.
-3. numpy: add it with `uv add` for array math. Fast, but a new dependency for a few dozen dot
-   products.
+1. Plain Python: a JSON cache of vectors under the gitignored `artifacts/`, and a dot product in
+   a generator. No new dependency.
+2. DuckDB: a `FLOAT[1024]` column and `array_cosine_similarity`. No new dependency, but it ties
+   the policy index to the database, which holds only the spreadsheet tables.
+3. FAISS: an `IndexFlatIP` over normalized vectors, saved as files, following
+   `agent-setup/vectorstore.py`. Two dependencies (`faiss-cpu`, and numpy made direct).
 
-**Resolution:** Option 1. At this size a Python dot product takes microseconds, and the cache
-stays a plain file that holds no document text. If the corpus ever grows to many thousands of
-passages, option 2 is the next step, and it needs no new dependency.
+I first resolved this as option 1, for the corpus size. You then asked for FAISS, with the
+vectors saved in the repository, like `agent-setup/vectorstore.py`.
+
+**Resolution:** Option 3, chosen by you on 2026-12-20. The index is saved as `index.faiss` and
+`chunks.json` under `indexes/policies/<model>/` and committed, so a fresh clone needs no API call
+to embed the passages. The store is adapted from `vectorstore.py`, not imported from it, because
+the package must be self-contained. It drops the LangChain base class (LangChain is not a
+dependency) and takes vectors rather than texts, so the Mistral call stays in the client.
+`chunks.json` holds citations, text hashes, the model id and the dimension, but no text. Loading
+refuses an index that no longer matches the policies or the model, and a test fails when the
+committed index is stale (Steps 71 to 73). Query texts are embedded at search time and not
+cached: one small call per live query.

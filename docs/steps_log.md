@@ -89,12 +89,14 @@ or dropping tests.
 - [Step 68: Docling's CSV input next to the native loader](#step-68-doclings-csv-input-next-to-the-native-loader) (not-started)
 - [Step 69: Hold-out cases](#step-69-hold-out-cases) (not-started)
 - [Step 70: The embeddings call in the Mistral client](#step-70-the-embeddings-call-in-the-mistral-client) (done)
-- [Step 71: The embedding cache](#step-71-the-embedding-cache) (not-started)
-- [Step 72: Vector search next to BM25](#step-72-vector-search-next-to-bm25) (not-started)
-- [Step 73: Keep or drop vector search](#step-73-keep-or-drop-vector-search) (not-started)
-- [Step 74: The LLM judge](#step-74-the-llm-judge) (not-started)
-- [Step 75: Calibrating the judge against your labels](#step-75-calibrating-the-judge-against-your-labels) (not-started)
-- [Step 76: Definition of done](#step-76-definition-of-done) (not-started)
+- [Step 71: The FAISS policy index](#step-71-the-faiss-policy-index) (not-started)
+- [Step 72: `sheet-rag index build`](#step-72-sheet-rag-index-build) (not-started)
+- [Step 73: Commit the built index](#step-73-commit-the-built-index) (not-started)
+- [Step 74: Vector search next to BM25](#step-74-vector-search-next-to-bm25) (not-started)
+- [Step 75: Keep or drop vector search](#step-75-keep-or-drop-vector-search) (not-started)
+- [Step 76: The LLM judge](#step-76-the-llm-judge) (not-started)
+- [Step 77: Calibrating the judge against your labels](#step-77-calibrating-the-judge-against-your-labels) (not-started)
+- [Step 78: Definition of done](#step-78-definition-of-done) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1785,43 +1787,90 @@ returned in input order even when the reply lists them out of order, a reply of 
 or count refused, a 429 retried and a 400 not, an empty input refused before any request, and the
 chat tests unchanged. A live test (marked `live`) embeds one sentence. The gate must pass.
 
-## Step 71: The embedding cache
+## Step 71: The FAISS policy index
 
 **Status:** not-started
 
-`model/embed.py` turns texts into vectors through Step 70's call, with a cache. Each vector is
-stored under `artifacts/embeddings/` by the SHA-256 of the model id and the text, so the policy
-passages are embedded once and a repeated query costs nothing. Only texts not in the cache are
-sent, in one batched call. The cache is a JSON file per model, written atomically. It holds
-vectors and text hashes, never the text, so it holds no document text (section 19). Decision 32
-records the storage and comparison choice. Settings gain `embed_model` (`mistral-embed`) and
-`embeddings_dir`. The API key is used only through `with-mistral`, as in lesson 5.
+Replanned after Step 70: you asked for FAISS, with the vectors saved in the repository, along
+the lines of `agent-setup/vectorstore.py` (Decision 32). This step is the store alone, adapted
+from that file: `tools/vector_index.py` holds a FAISS `IndexFlatIP`, created on the first add so
+the dimension is never configured, over L2-normalized vectors. Searching by inner product then
+ranks by cosine similarity. It is saved as two plain files, `index.faiss` and `chunks.json`.
 
-Files (3): `model/embed.py`, `model/tests/test_embed.py` and `config.py`. Size: about 200 lines.
+Three changes from `vectorstore.py`. There is no LangChain base class: the project does not use
+LangChain, and its chunks are already `PolicyChunk` contracts. The store takes vectors, not
+texts, so its tests run offline with fixed vectors, and every Mistral call stays in the client
+from Step 70. `chunks.json` holds, per row, the chunk's citation and the SHA-256 of its text, and
+for the whole index the model id and the dimension. It never holds the text. `load` takes the
+current chunks and the model id and refuses an index that does not match them: a changed
+sentence, a chunk added or removed, or another model. A stale index is never searched.
 
-The step is done when tests with a fake client show only uncached texts sent, the cache reused
-across instances, a changed model id missing the cache, a corrupt cache file refused with a clear
-error rather than used, and no text in the cache file. The gate must pass.
+`faiss-cpu` (1.16.1 on 2026-12-20, with wheels for Python 3.13) and `numpy` are added with
+`uv add`. numpy is already locked through Docling, but this module imports it, so it becomes a
+direct dependency.
 
-## Step 72: Vector search next to BM25
+Files (4): `tools/vector_index.py`, `tools/tests/test_vector_index.py`, `pyproject.toml` and
+`uv.lock`. Size: about 220 lines, plus the lock entries.
+
+The step is done when tests with fixed vectors show the nearest chunks ranked by cosine
+similarity, a save and load giving the same results, and a stale index refused for each of the
+three reasons with a clear error. The gate must pass, with ty strict on the FAISS calls.
+
+## Step 72: `sheet-rag index build`
 
 **Status:** not-started
 
-`search_policy` gains a vector ranking from Step 71's embeddings, combined with BM25 by
-reciprocal rank fusion, behind a `retrieval` setting (`bm25`, `vector` or `hybrid`, default
-`bm25`). The fused ranking lives in its own module next to the BM25 index, and the tool only
-chooses which one to call. The citations and the injection handling from lesson 4 do not change.
-The tool registry calls `search_policy` synchronously, but embedding a query is a network call.
-So either dispatch becomes async for that tool, or the query vector is fetched in the run loop
-before dispatch. If that pushes the step past five files, it is split.
+A command that builds the policy index: `commands/index.py` loads the policy chunks the manifest
+names and embeds them in one call through Step 70's `embed`. It writes Step 71's two files to
+`indexes/policies/<model>/`, a folder that is committed, unlike `artifacts/`. `index check`
+compares a saved index with the current chunks without calling the API, and says whether it is
+current. `build` needs the key, so it runs through `with-mistral`; `check` does not. Settings
+gain `embed_model` (`mistral-embed`) and `vector_index_dir` (`indexes/policies`).
 
-Files (4): `tools/vector_index.py`, `tools/tests/test_vector_index.py`, `tools/policy_search.py`
-and `config.py`. Size: about 220 lines.
+Files (4): `commands/index.py`, `commands/tests/test_index.py`, `cli.py` and `config.py`. Size:
+about 200 lines.
+
+The step is done when tests with a fake client show the index built from every chunk in one
+call and saved, `check` reporting current and stale indexes (exit 1 when stale), and `build`
+without the key stopping before any work. The gate must pass.
+
+## Step 73: Commit the built index
+
+**Status:** not-started
+
+Runs `~/.local/bin/with-mistral uv run sheet-rag index build` once and commits
+`indexes/policies/mistral-embed/`. The files are small: a few dozen vectors of 1024 floats. A
+test checks that the committed index is current for the policies in `data/` and fails when a
+policy sentence changes without a rebuild. That makes the committed index a checked copy, not a
+second source of truth. A fresh clone can then search policies by vector with no API call for
+the passages. A live query still needs one call to embed the query text.
+
+Files (3): `indexes/policies/mistral-embed/index.faiss`, `indexes/policies/mistral-embed/chunks.json`
+and `tools/tests/test_committed_index.py`. Size: about 60 lines of text, plus the binary index.
+
+The step is done when the index is committed, the test passes offline, and changing one policy
+sentence in a copy makes it fail with the sentence's citation named. The gate must pass.
+
+## Step 74: Vector search next to BM25
+
+**Status:** not-started
+
+`search_policy` gains a vector ranking from the committed FAISS index (Steps 71 to 73),
+combined with BM25 by reciprocal rank fusion, behind a `retrieval` setting (`bm25`, `vector` or
+`hybrid`, default `bm25`). The fusion lives in its own module, `tools/fusion.py`, and the tool
+only chooses which ranking to call. The citations and the injection handling from lesson 4 do
+not change. The tool registry calls `search_policy` synchronously, but embedding a query is a
+network call. So either dispatch becomes async for that tool, or the run loop fetches the query
+vector before dispatch. If that pushes the step past five files, it is split. With the default
+`bm25`, the scripted eval and every offline test run exactly as today.
+
+Files (4): `tools/fusion.py`, `tools/tests/test_fusion.py`, `tools/policy_search.py` and
+`config.py`. Size: about 220 lines.
 
 The step is done when tests with fixed vectors show the fused order, the `bm25` setting matching
 today's results exactly, and the report recording which retrieval was used. The gate must pass.
 
-## Step 73: Keep or drop vector search
+## Step 75: Keep or drop vector search
 
 **Status:** not-started
 
@@ -1836,7 +1885,7 @@ Files (2): `README.md` and `config.py` (only if the default changes). Size: abou
 The step is done when both reports are written, the decision is resolved with their counts,
 and the README states which retrieval the eval score uses.
 
-## Step 74: The LLM judge
+## Step 76: The LLM judge
 
 **Status:** not-started
 
@@ -1854,7 +1903,7 @@ The step is done when tests with a scripted model show a verdict parsed and reco
 malformed verdict recorded as an error and not a pass, and the stage counts unchanged with the
 judge on. A live test (marked `live`) judges one case. The gate must pass.
 
-## Step 75: Calibrating the judge against your labels
+## Step 77: Calibrating the judge against your labels
 
 **Status:** not-started
 
@@ -1873,7 +1922,7 @@ The step is done when tests with sample labels show agreement and the false-pass
 and each false pass listed, and the README says whether the judge is trusted, with the numbers.
 The gate must pass.
 
-## Step 76: Definition of done
+## Step 78: Definition of done
 
 **Status:** not-started
 
