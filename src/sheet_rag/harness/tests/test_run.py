@@ -11,7 +11,7 @@ import pytest
 
 from sheet_rag.contracts.models import Reason, Request, RunRecord, Status, ToolResult
 from sheet_rag.harness.run import RunLimits, run_question
-from sheet_rag.model.base import CallKind, ModelOutput, Repair
+from sheet_rag.model.base import CallKind, ChatModel, ModelOutput, Repair, TokenUsage
 from sheet_rag.model.scripted import ScriptedFault, ScriptedModel, ScriptStep
 from sheet_rag.tests.builders import sample_database, sample_policies
 from sheet_rag.tools.policy_search import PolicyIndex
@@ -44,13 +44,15 @@ def _explain(*cited: str, explanation: str = "From the cited rows.") -> str:
 
 def _run(
     connection: duckdb.DuckDBPyConnection,
-    model: ScriptedModel,
+    model: ChatModel,
     user_id: str = "sean",
     limits: RunLimits | None = None,
+    *,
+    policy_index: PolicyIndex = NO_DOCUMENTS,
 ) -> RunRecord:
     request = Request(question="Exposure question for the test?", user_id=user_id)
     run = run_question(
-        request, model=model, connection=connection, policy_index=NO_DOCUMENTS, limits=limits
+        request, model=model, connection=connection, policy_index=policy_index, limits=limits
     )
     return asyncio.run(run)
 
@@ -306,3 +308,77 @@ def test_each_run_gets_its_own_run_id(connection: duckdb.DuckDBPyConnection) -> 
     first = _run(connection, ScriptedModel([]))
     second = _run(connection, ScriptedModel([]))
     assert first.answer.run_id != second.answer.run_id
+
+
+class _RetryingModel:
+    """A scripted model whose replies report retries and token counts, like the real client."""
+
+    def __init__(self, script: list[ScriptStep], attempts: list[int]) -> None:
+        self._scripted = ScriptedModel(script, model="mistral-test")
+        self._attempts = iter(attempts)
+
+    def _measured(self, output: ModelOutput) -> ModelOutput:
+        usage = TokenUsage(prompt_tokens=100, completion_tokens=20, total_tokens=120)
+        update = {"attempts": next(self._attempts), "status_code": 200, "usage": usage}
+        return output.model_copy(update=update)
+
+    async def route(self, request: Request, *, repair: Repair | None = None) -> ModelOutput:
+        return self._measured(await self._scripted.route(request, repair=repair))
+
+    async def explain(
+        self, request: Request, result: ToolResult, *, repair: Repair | None = None
+    ) -> ModelOutput:
+        return self._measured(await self._scripted.explain(request, result, repair=repair))
+
+
+KA_1_SCRIPT: list[ScriptStep] = [_route("Acme Corp"), _explain("EXP-002", "EXP-003")]
+
+
+def test_ka_1_records_both_calls_in_order(connection: duckdb.DuckDBPyConnection) -> None:
+    record = _run(connection, ScriptedModel(KA_1_SCRIPT))
+    assert [call.kind for call in record.calls] == ["route", "explain"]
+    assert [call.raw_text for call in record.calls] == KA_1_SCRIPT
+    assert all(call.attempts == 1 and not call.repair for call in record.calls)
+    assert all(call.total_tokens is None and call.status_code is None for call in record.calls)
+    assert all(call.latency_ms >= 0 for call in record.calls)
+
+
+def test_a_repaired_call_is_recorded_and_marked(connection: duckdb.DuckDBPyConnection) -> None:
+    record = _run(connection, ScriptedModel([INVALID, *KA_1_SCRIPT]))
+    assert [call.kind for call in record.calls] == ["route", "route", "explain"]
+    assert [call.repair for call in record.calls] == [False, True, False]
+    assert record.calls[0].raw_text == INVALID
+
+
+def test_the_client_s_measurements_are_recorded(connection: duckdb.DuckDBPyConnection) -> None:
+    record = _run(connection, _RetryingModel(KA_1_SCRIPT, attempts=[2, 1]))
+    assert record.answer.status is Status.ANSWERED
+    assert record.model_calls == 3
+    route = record.calls[0]
+    assert (route.model, route.attempts, route.status_code) == ("mistral-test", 2, 200)
+    assert (route.prompt_tokens, route.completion_tokens, route.total_tokens) == (100, 20, 120)
+
+
+def test_retries_past_the_budget_fail_the_run(connection: duckdb.DuckDBPyConnection) -> None:
+    record = _run(connection, _RetryingModel(KA_1_SCRIPT, attempts=[3, 2]))
+    assert record.answer.status is Status.FAILED
+    assert record.answer.reason is Reason.BUDGET_EXCEEDED
+    assert record.answer.explanation == "5 model attempts, more than 4"
+    assert record.model_calls == 5
+    assert len(record.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "script",
+    [KA_1_SCRIPT, [INVALID, *KA_1_SCRIPT], [X5_ROUTE, _policy_draft()]],
+    ids=["KA-1", "repaired", "X-5"],
+)
+def test_a_recorded_run_replays_to_the_same_answer(
+    connection: duckdb.DuckDBPyConnection, policy_index: PolicyIndex, script: list[ScriptStep]
+) -> None:
+    first = _run(connection, ScriptedModel(script), policy_index=policy_index)
+    replay = ScriptedModel([call.raw_text for call in first.calls])
+    second = _run(connection, replay, policy_index=policy_index)
+    ignored = {"run_id"}
+    assert second.answer.model_dump(exclude=ignored) == first.answer.model_dump(exclude=ignored)
+    assert [call.raw_text for call in second.calls] == [call.raw_text for call in first.calls]

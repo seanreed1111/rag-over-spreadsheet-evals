@@ -52,7 +52,7 @@ or dropping tests.
 - [Step 31: The retry policy](#step-31-the-retry-policy) (done)
 - [Step 32: The Mistral client](#step-32-the-mistral-client) (done)
 - [Step 33: The client reports each call's attempts, status and tokens](#step-33-the-client-reports-each-calls-attempts-status-and-tokens) (done)
-- [Step 34: Each model call recorded in the run](#step-34-each-model-call-recorded-in-the-run) (not-started)
+- [Step 34: Each model call recorded in the run](#step-34-each-model-call-recorded-in-the-run) (done)
 - [Step 35: Traces, with redaction](#step-35-traces-with-redaction) (not-started)
 - [Step 36: The `ask` command](#step-36-the-ask-command) (not-started)
 - [Step 37: `evaluate --live`](#step-37-evaluate---live) (not-started)
@@ -965,7 +965,7 @@ model's outputs unchanged. The gate must pass.
 
 ## Step 34: Each model call recorded in the run
 
-**Status:** not-started
+**Status:** done
 
 The trace (section 19) needs each model call's latency, status code, token counts and retries,
 the run's budget counts retries as well as repairs (section 12.2), and section 12.3 keeps every
@@ -978,6 +978,8 @@ text stays in memory: nothing in this step writes it anywhere.
 
 Files (3): `contracts/models.py`, `harness/run.py` and `harness/tests/test_run.py`. Size:
 about 130 lines.
+
+As built: `ModelCallRecord` sits in the contracts with the call kind as a literal (the contracts do not import the model package) and the token counts flattened, and `RunRecord.calls` keeps one per call in order, failed runs included. The run counts each call before making it, so a call that raises still counts once, then adds the call's retries and fails with `budget_exceeded` ("5 model attempts, more than 4") if they took it over. The tests use a small wrapper around `ScriptedModel` that reports attempts, a status and token counts the way the client does, and replay KA-1, a repaired run and X-5 from their recorded raw text to the same answer. The test helper `_run` now takes any `ChatModel` and a policy index.
 
 The step is done when tests show a KA-1 run with two `ModelCall` records in order, a repaired run
 with three and the repair marked, an output whose retries push the run past four attempts ending

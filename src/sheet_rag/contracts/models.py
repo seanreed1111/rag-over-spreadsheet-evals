@@ -283,13 +283,34 @@ class Answer(Frozen):
 # --------------------------------------------------------------------------- §7.6 ----
 
 
+class ModelCallRecord(Frozen):
+    """One model call in a run, for the trace and for replay (§12.3, §19).
+
+    `attempts` counts the client's retries of this call; `raw_text` is the reply exactly as
+    returned, so the run can be played back through a scripted model. The token counts are
+    None when the client did not report them, as a scripted model does not.
+    """
+
+    kind: Literal["route", "explain"]
+    model: str
+    attempts: Annotated[int, Field(ge=1)]
+    latency_ms: Annotated[float, Field(ge=0)]
+    status_code: int | None = None
+    prompt_tokens: Annotated[int, Field(ge=0)] | None = None
+    completion_tokens: Annotated[int, Field(ge=0)] | None = None
+    total_tokens: Annotated[int, Field(ge=0)] | None = None
+    repair: bool  # the call was a re-ask with a validation error
+    raw_text: str
+
+
 class RunRecord(Frozen):
     """Everything one run produced, for scoring: the answer and what led to it."""
 
     answer: Answer
     tool_call: ToolCall | None = None  # None: the run never got a valid routing decision
     tool_result: ToolResult | None = None  # None: no tool ran
-    model_calls: Annotated[int, Field(ge=0)] = 0
+    model_calls: Annotated[int, Field(ge=0)] = 0  # every attempt, retries included
+    calls: list[ModelCallRecord] = Field(default_factory=list)  # in the order they were made
     schema_valid: bool = True  # every model output validated without exhausting repairs
     latency_ms: Annotated[float, Field(ge=0)] = 0.0
 
