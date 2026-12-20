@@ -55,8 +55,10 @@ or dropping tests.
 - [Step 34: Each model call recorded in the run](#step-34-each-model-call-recorded-in-the-run) (done)
 - [Step 35: Traces, with redaction](#step-35-traces-with-redaction) (done)
 - [Step 36: The `ask` command](#step-36-the-ask-command) (done)
-- [Step 37: `evaluate --live`](#step-37-evaluate---live) (not-started)
-- [Step 38: Live tests and the first real eval report](#step-38-live-tests-and-the-first-real-eval-report) (not-started)
+- [Step 37: KA-6's fault in a live run](#step-37-ka-6s-fault-in-a-live-run) (not-started)
+- [Step 38: The eval runner, out of the CLI](#step-38-the-eval-runner-out-of-the-cli) (not-started)
+- [Step 39: `evaluate --live`](#step-39-evaluate---live) (not-started)
+- [Step 40: Live tests and the first real eval report](#step-40-live-tests-and-the-first-real-eval-report) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1032,24 +1034,63 @@ The step is done when tests, with `MistralClient` given a MockTransport, show KA
 its value and both citations, a missing key exiting with code 1 and the `with-mistral` message before any request, a
 missing database naming `sheet-rag ingest`, and a trace line written. The gate must pass.
 
-## Step 37: `evaluate --live`
+## Step 37: KA-6's fault in a live run
 
 **Status:** not-started
 
-`sheet-rag evaluate --live` runs the eleven cases with `MistralClient` instead of the per-case
-scripts, through the same scoring and must-not-ship checks. The report records the exact model
-id the API returned, the budgets and the retrieval settings (section 15.7), so a live report can
-be compared run to run. `--live` calls `require_mistral_key()` first and runs as
-`~/.local/bin/with-mistral uv run sheet-rag evaluate --live`. Without `--live` nothing changes
-and no key is needed, so the scripted eval never needs the wrapper.
+KA-6 expects the model to time out. The scripted eval injects that fault as the call after the
+route (`evaluation/scripts.py`), but a live run has no script, and a real timeout cannot be
+ordered up. This step adds `evaluation/faults.py` with `with_fault(model, fault)`: for no fault it
+returns the model unchanged, and for `model_timeout` it returns a `ChatModel` that passes the route
+call to the real model and raises `ModelTimeoutError` on the explain call without calling the
+API. KA-6 then routes for real and fails the way section 12.2 says, as in the scripted eval.
 
-Files (3): `cli.py`, `evaluation/report.py` and `tests/test_cli.py`. Size: about 120 lines.
+Files (2): `evaluation/faults.py` and `evaluation/tests/test_faults.py`. Size: about 90 lines.
+
+The step is done when tests show the wrapper passing the route call through, raising the timeout
+on the explain call with no call to the wrapped model, a run of KA-6 through it ending `failed`
+with `model_timeout`, and no fault returning the model itself. The gate must pass.
+
+## Step 38: The eval runner, out of the CLI
+
+**Status:** not-started
+
+`cli.py` is 323 lines, and `--live` would take it past the 350 that Step 36 set as the point to
+split. This step moves the eval helpers (running the cases, scoring them, collecting
+must-not-ship hits, the temporary database, the policy index and citation checker for a
+manifest) into `evaluation/runner.py`, unchanged except that running the cases takes a
+`model_for(case)` function and the run limits instead of building scripted models itself. The
+`evaluate` command passes the scripted models and the settings' limits, and the policy index is
+built with the settings' `policy_top_k` and `policy_min_score`, which nothing passed before.
+
+Files (3): `cli.py`, `evaluation/runner.py` and `evaluation/tests/test_runner.py`. Size: about
+230 lines, most of it moved.
+
+The step is done when tests of the runner show the scripted models giving the eleven expected
+results with no must-not-ship hits, the `model_for` function called once per case, and the
+existing CLI tests passing unchanged, with the CSV eval still 11/11. The gate must pass.
+
+## Step 39: `evaluate --live`
+
+**Status:** not-started
+
+`sheet-rag evaluate --live` runs the eleven cases with `MistralClient` (KA-6 through
+`with_fault`) instead of the per-case scripts, through the same scoring and must-not-ship
+checks. The report records the exact model id the API returned and an `EvalSettings` contract
+with the budgets and retrieval settings (section 15.7), so a live report can be compared run to
+run. `--live` calls `require_mistral_key()` first and runs as
+`~/.local/bin/with-mistral uv run sheet-rag evaluate --live`. Without `--live` nothing changes and
+no key is needed, so the scripted eval never needs the wrapper.
+
+Files (4): `contracts/models.py`, `evaluation/report.py`, `cli.py` and `tests/test_cli.py`. Size:
+about 130 lines.
 
 The step is done when a test with a MockTransport client shows `--live` writing a report with the
-returned model id, the budgets and the retrieval settings, `--live` without a key exiting with the
-`with-mistral` message before any request, and the scripted eval's counts unchanged. The gate must pass.
+returned model id, the budgets and the retrieval settings, `--live` without a key exiting with
+the `with-mistral` message before any request, and the scripted eval's counts unchanged. The gate
+must pass.
 
-## Step 38: Live tests and the first real eval report
+## Step 40: Live tests and the first real eval report
 
 **Status:** not-started
 
