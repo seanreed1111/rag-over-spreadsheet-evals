@@ -92,7 +92,7 @@ or dropping tests.
 - [Step 71: The FAISS policy index](#step-71-the-faiss-policy-index) (done)
 - [Step 72: `sheet-rag index build`](#step-72-sheet-rag-index-build) (done)
 - [Step 73: Commit the built index](#step-73-commit-the-built-index) (done)
-- [Step 74: Vector and hybrid ranking in the policy index](#step-74-vector-and-hybrid-ranking-in-the-policy-index) (not-started)
+- [Step 74: Vector and hybrid ranking in the policy index](#step-74-vector-and-hybrid-ranking-in-the-policy-index) (done)
 - [Step 75: Async tool dispatch](#step-75-async-tool-dispatch) (not-started)
 - [Step 76: The `retrieval` setting, wired in and reported](#step-76-the-retrieval-setting-wired-in-and-reported) (not-started)
 - [Step 77: Keep or drop vector search](#step-77-keep-or-drop-vector-search) (not-started)
@@ -1862,7 +1862,7 @@ sentence in a copy makes it fail with the sentence's citation named. The gate mu
 
 ## Step 74: Vector and hybrid ranking in the policy index
 
-**Status:** not-started
+**Status:** done
 
 Step 74 was split in three (74 to 76) when its file list passed five, and the later steps were
 renumbered. This step adds the rankings without wiring them in. `tools/fusion.py` holds
@@ -1879,6 +1879,8 @@ refused when the index is built.
 
 Files (4): `tools/fusion.py`, `tools/tests/test_fusion.py`, `tools/policy_search.py` and
 `tools/tests/test_policy_search_vector.py`. Size: about 260 lines.
+
+As built: `tools/fusion.py` has `reciprocal_rank_fusion`, generic over hashable ids, with `RRF_K = 60`; it refuses k below 1 and a ranking that lists an item twice. `tools/policy_search.py` gains `Retrieval`, the `QueryEmbedder` alias (an async callable from text to vector, so tools never import the client), the frozen `VectorSearch` (index, embedder, `min_similarity`), and the async `find`. `search` is still BM25 only and unchanged in behaviour: its ranking moved to `_bm25_ranking` (every chunk over the threshold) and the top-k cut to `_result`, which every mode shares. `hybrid` fuses the two rankings by chunk id. The tests use one-hot vectors over the five real sentences. Normalization matters: a query vector is made unit length before the inner product, so a lone small weight still means a similarity of 1.0; the no-passage test spreads the query evenly instead. The scripted eval is unchanged (11/11 on every stage in both formats, parity ok).
 
 The step is done when tests with fixed vectors and a fake embedder show the fused order, the
 vector threshold, `find` with `bm25` matching `search` on every case query, and a missing
