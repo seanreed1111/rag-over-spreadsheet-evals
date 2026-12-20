@@ -11,8 +11,9 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 ## What it does today
 
-Lessons 1 and 2 are complete. The project loads and validates the spreadsheet data and scores
-itself, but it does not answer questions yet.
+Lessons 1 and 2 are complete, and lesson 3 is under way. The project loads and validates the
+spreadsheet data, has a working exposure lookup tool with citations, and scores itself, but the
+command line does not answer questions yet.
 
 - **Ingestion (`sheet-rag ingest`).** `sources.toml` maps each logical table (exposures,
   counterparty_map, snapshots, user_desks) to its file. Each file's format is detected from its
@@ -29,17 +30,32 @@ itself, but it does not answer questions yet.
 - **Contracts.** Every piece of data that crosses a boundary is a Pydantic v2 model in
   `src/sheet_rag/contracts/models.py`. An answer that is `answered` or `absent` without a
   citation is rejected.
+- **Citations from stored rows.** `tools/provenance.py` turns a DuckDB row's provenance
+  columns into a citation (file, line and the raw line as the quote) that the independent check
+  confirms. XLSX rows are refused until lesson 6 rather than given a guessed location.
+- **The `lookup_exposures` tool.** `tools/exposures.py` follows the architecture's order:
+  resolve the user, find the counterparty by exact name or id (no fuzzy matching), check the
+  user's desk before reading any exposure row, check the snapshot date, then run one fixed
+  parameterized query. It returns a `Decimal` total with one cited piece of evidence per row
+  (KA-1: 1,750,000 USD from EXP-002 and EXP-003), `absent` with the snapshot as evidence
+  (KA-2), or `unanswered` with a reason: `no_snapshot`, `access_denied`, `unknown_counterparty`,
+  `ambiguous_counterparty` or `unknown_user`. It is tested directly but not yet wired into a run.
+- **Model interface.** `model/base.py` defines the async `ChatModel` protocol (route a request,
+  explain a tool result, with an optional repair re-ask). `model/scripted.py` is a scripted model
+  that plays back outputs and faults such as a timeout and records each call, for tests and evals.
 - **Evaluation (`sheet-rag evaluate`).** Eleven cases: six known answers and five extras. Each
   is scored on ten stages, with counts and denominators and a JSON report of every answer.
   Known wrong totals for KA-1 are labeled by cause.
-- **Not yet:** answering questions. A stub harness answers every question with a visible
-  `failed`. Lesson 3 adds `lookup_exposures` with citations, lesson 4 policy search, lesson 5 the
-  Mistral model, and lesson 6 XLSX through Docling.
+- **Not yet:** answering questions end to end. A stub harness still answers every question with
+  a visible `failed`. The rest of lesson 3 adds the tool registry, answer validation and the run
+  loop that connects the model, the tool and the answer. Lesson 4 adds policy search, lesson 5
+  the Mistral model, and lesson 6 XLSX through Docling.
 
 ## Current eval score
 
-From `sheet-rag evaluate --format csv` on 2026-12-20, after lesson 2 (stub harness, real CSV
-ingestion):
+From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 6 (lesson 3 in progress; stub
+harness, real CSV ingestion). Unchanged since lesson 2, because the new tool and model interface
+are not yet used by a run:
 
 | Stage | Passed |
 |---|---|
