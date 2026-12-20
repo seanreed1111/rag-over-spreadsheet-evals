@@ -11,7 +11,14 @@ from pydantic import SecretStr
 
 from sheet_rag.config import Settings
 from sheet_rag.contracts.models import Request, ToolResult
-from sheet_rag.model.base import ChatModel, ModelError, ModelOutput, ModelTimeoutError, Repair
+from sheet_rag.model.base import (
+    ChatModel,
+    ModelError,
+    ModelOutput,
+    ModelTimeoutError,
+    Repair,
+    TokenUsage,
+)
 from sheet_rag.model.client import ClientConfig, MistralClient, Pacing
 from sheet_rag.model.retry import RetryPolicy
 
@@ -99,7 +106,51 @@ def _route_error(recorder: _Recorder, kind: type[ModelError] = ModelError) -> st
 def test_a_routed_reply_carries_the_text_and_the_returned_model_id() -> None:
     recorder = _Recorder(_reply(model="mistral-medium-2604"))
     output = _route(recorder)
-    assert output == ModelOutput(text=ROUTE_TEXT, model="mistral-medium-2604")
+    assert (output.text, output.model) == (ROUTE_TEXT, "mistral-medium-2604")
+
+
+def test_a_reply_reports_one_attempt_its_status_and_its_usage() -> None:
+    output = _route(_Recorder(_reply()))
+    assert output.attempts == 1
+    assert output.status_code == 200
+    assert output.usage == TokenUsage(prompt_tokens=10, completion_tokens=5, total_tokens=15)
+
+
+def test_a_reply_after_retries_reports_every_attempt() -> None:
+    recorder = _Recorder(_error(429, headers={"Retry-After": "1"}), _error(503), _reply())
+    output = _route(recorder)
+    assert output.attempts == 3
+    assert output.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        None,
+        "lots",
+        {"prompt_tokens": 10},
+        {"prompt_tokens": "10", "completion_tokens": 5, "total_tokens": 15},
+    ],
+    ids=["absent", "not-an-object", "partial", "string-count"],
+)
+def test_a_reply_without_usable_usage_gives_none(usage: object) -> None:
+    body = {"model": "m", "choices": [{"message": {"content": "x"}, "finish_reason": "stop"}]}
+    if usage is not None:
+        body["usage"] = usage
+    assert _route(_Recorder(httpx.Response(200, json=body))).usage is None
+
+
+def test_the_api_s_extra_usage_fields_are_left_out() -> None:
+    reply = _reply()
+    data = json.loads(reply.content)
+    data["usage"]["prompt_tokens_details"] = {"cached_tokens": 0}
+    output = _route(_Recorder(httpx.Response(200, json=data)))
+    assert output.usage == TokenUsage(prompt_tokens=10, completion_tokens=5, total_tokens=15)
+
+
+def test_a_scripted_output_keeps_the_defaults() -> None:
+    output = ModelOutput(text="{}", model="scripted")
+    assert (output.attempts, output.status_code, output.usage) == (1, None, None)
 
 
 def test_the_request_body_and_headers() -> None:

@@ -21,11 +21,18 @@ from types import TracebackType
 from typing import Self
 
 import httpx
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from sheet_rag.config import Settings
 from sheet_rag.contracts.models import Request, ToolResult
-from sheet_rag.model.base import CallKind, ModelError, ModelOutput, ModelTimeoutError, Repair
+from sheet_rag.model.base import (
+    CallKind,
+    ModelError,
+    ModelOutput,
+    ModelTimeoutError,
+    Repair,
+    TokenUsage,
+)
 from sheet_rag.model.prompts import (
     ChatMessage,
     explainer_messages,
@@ -131,12 +138,12 @@ class MistralClient:
         outcome = await self._try(body)
         for retry_number in range(retry.max_retries):
             if isinstance(outcome, ModelOutput):
-                return outcome
+                return outcome.model_copy(update={"attempts": retry_number + 1})
             now = self._pacing.clock()
             await self._pacing.sleep(retry.delay_s(retry_number, outcome.retry_after, now))
             outcome = await self._try(body)
         if isinstance(outcome, ModelOutput):
-            return outcome
+            return outcome.model_copy(update={"attempts": retry.max_retries + 1})
         detail = f"{outcome} (after {retry.max_retries + 1} attempt(s))"
         raise ModelTimeoutError(detail) if outcome.timed_out else ModelError(detail)
 
@@ -183,7 +190,25 @@ def _model_output(response: httpx.Response) -> ModelOutput:
     if choice.get("finish_reason") == "error":
         msg = "Mistral ended the reply with an error"
         raise ModelError(msg)
-    return ModelOutput(text=content, model=model)
+    return ModelOutput(
+        text=content, model=model, status_code=response.status_code, usage=_usage(data)
+    )
+
+
+def _usage(data: dict[str, object]) -> TokenUsage | None:
+    """The reply's token counts, or None when the reply has none in the expected shape.
+
+    Only the three counts are read; the API's other usage fields (cached and reasoning tokens,
+    the service tier) are left out.
+    """
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    counts = {name: usage.get(name) for name in TokenUsage.model_fields}
+    try:
+        return TokenUsage.model_validate(counts, strict=True)
+    except ValidationError:
+        return None
 
 
 def _describe_error(response: httpx.Response) -> str:

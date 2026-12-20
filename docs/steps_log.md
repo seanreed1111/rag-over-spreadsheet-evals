@@ -51,7 +51,7 @@ or dropping tests.
 - [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (done)
 - [Step 31: The retry policy](#step-31-the-retry-policy) (done)
 - [Step 32: The Mistral client](#step-32-the-mistral-client) (done)
-- [Step 33: The client reports each call's attempts, status and tokens](#step-33-the-client-reports-each-calls-attempts-status-and-tokens) (not-started)
+- [Step 33: The client reports each call's attempts, status and tokens](#step-33-the-client-reports-each-calls-attempts-status-and-tokens) (done)
 - [Step 34: Each model call recorded in the run](#step-34-each-model-call-recorded-in-the-run) (not-started)
 - [Step 35: Traces, with redaction](#step-35-traces-with-redaction) (not-started)
 - [Step 36: The `ask` command](#step-36-the-ask-command) (not-started)
@@ -945,7 +945,7 @@ absent from every error message. The gate must pass.
 
 ## Step 33: The client reports each call's attempts, status and tokens
 
-**Status:** not-started
+**Status:** done
 
 Split from the old Step 33, which needed six files. `ModelOutput` gains what only the client
 knows about a call: how many attempts it took, the HTTP status of the reply, and the token usage
@@ -956,6 +956,8 @@ each call, the same way for both models.
 
 Files (3): `model/base.py`, `model/client.py` and `model/tests/test_client.py`. Size: about 80
 lines.
+
+As built (3 files, about 100 lines). The usage is read by validating the three counts into `TokenUsage` in strict mode, so a count sent as a string, a partial object or no usage at all gives none rather than a guess; the API's other usage fields are left out.
 
 The step is done when tests show a reply after a 429 and a 503 reporting three attempts and
 status 200, the usage read from the reply, a reply without usage giving none, and the scripted

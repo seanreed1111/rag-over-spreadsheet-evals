@@ -7,16 +7,34 @@ async because the Mistral client is built on `httpx.AsyncClient`.
 """
 
 from enum import StrEnum
-from typing import Protocol
+from typing import Annotated, Protocol
+
+from pydantic import Field
 
 from sheet_rag.contracts.models import Frozen, Request, ToolResult
 
 
+class TokenUsage(Frozen):
+    """The tokens one reply used, as the API reported them."""
+
+    prompt_tokens: Annotated[int, Field(ge=0)]
+    completion_tokens: Annotated[int, Field(ge=0)]
+    total_tokens: Annotated[int, Field(ge=0)]
+
+
 class ModelOutput(Frozen):
-    """One model reply: the raw text, unvalidated, and the exact model id that produced it."""
+    """One model reply: the raw text, unvalidated, and the exact model id that produced it.
+
+    The rest is what only the model's client knows about the call, for the trace and the run's
+    budget: how many attempts it took, the reply's HTTP status, and the tokens used. A scripted
+    model keeps the defaults.
+    """
 
     text: str
     model: str
+    attempts: Annotated[int, Field(ge=1)] = 1
+    status_code: int | None = None
+    usage: TokenUsage | None = None
 
 
 class Repair(Frozen):
