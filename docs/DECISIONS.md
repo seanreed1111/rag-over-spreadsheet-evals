@@ -469,7 +469,8 @@ command run without the wrapper.
 2026-12-20. The key gets its own module, `mistral_settings.py`, adapted from the skill:
 `require_mistral_key()` reads only the environment and exits with a message naming
 `with-mistral` when the key is missing. `config.py` keeps the other settings under the
-`SHEET_RAG_` prefix with no `.env` file, and `.env.example` is removed. Every command that needs
+`SHEET_RAG_` prefix with no `.env` file. `.env.example` stays, as the user asked, but lists the
+key only as a comment pointing at `with-mistral`. Every command that needs
 the model (`ask`, `evaluate --live`, `pytest -m live`) runs behind
 `~/.local/bin/with-mistral`, and the README lists each one with that prefix. The architecture
 document stays as written (Decision 6); this entry records the departure. Only the Mistral key

@@ -858,12 +858,12 @@ to rerun the same command as `~/.local/bin/with-mistral uv run sheet-rag ...`. `
 everything else in one `Settings(BaseSettings)` under the `SHEET_RAG_` prefix (model, base URL,
 paths, the section 12.2 budgets, and the policy `top_k` and threshold), also with no `.env`
 file, and `Settings.run_limits()` builds the run's `RunLimits`, so the budgets have one source.
-Scripted runs and evals never ask for the key. `.env.example` is removed, because the project no
-longer reads a `.env` file and an example with an empty key line invites making one; the
-`SHEET_RAG_` overrides are listed in the README instead.
+Scripted runs and evals never ask for the key. `.env.example` stays as the list of variables the
+project reads, but its empty `MISTRAL_API_KEY=` line becomes a comment saying the key comes only
+from `with-mistral`, and its header says no `.env` file is read.
 
 Files (5): `config.py`, `mistral_settings.py`, `tests/test_config.py`,
-`tests/test_mistral_settings.py` and `.env.example` (removed). Size: about 200 lines.
+`tests/test_mistral_settings.py` and `.env.example`. Size: about 200 lines.
 
 The step is done when tests show the defaults and the `SHEET_RAG_*` overrides; that a fake key
 containing `FAKEFAKEFAKE`, set with `monkeypatch.setenv`, is returned as a `SecretStr` that prints
