@@ -41,6 +41,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 30: XLSX cell ranges are marked `verified`](#decision-30-xlsx-cell-ranges-are-marked-verified) (resolved)
 - [Decision 31: Skip Steps 59 to 69 and go on from Step 70](#decision-31-skip-steps-59-to-69-and-go-on-from-step-70) (resolved)
 - [Decision 32: How embedding vectors are stored and compared](#decision-32-how-embedding-vectors-are-stored-and-compared) (resolved)
+- [Decision 33: Keep both BM25 and vector search, without an eval to choose](#decision-33-keep-both-bm25-and-vector-search-without-an-eval-to-choose) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -637,9 +638,10 @@ range (`practice.xlsx!exposures!A3:E3`).
 That skips the rest of lesson 7's trap workbooks (Steps 59 to 67), and two of lesson 8's
 optional steps: the comparison of Docling's CSV input with the native loader (Step 68) and the
 hold-out cases (Step 69). Steps 70 to 77 need nothing from them: they build only on the eval, the
-reports, Step 56's `report` command, and each other. Step 75 judges vector search on the labeled
-policy cases KA-5 and X-5. Hold-out cases would have added cases the prompts were not tuned on,
-so without them that judgment rests on two tuned cases. Step 78 checks section 22's list, which
+reports, Step 56's `report` command, and each other. Step 75 would have judged vector search on
+the labeled policy cases KA-5 and X-5 (it was later skipped by Decision 33). Hold-out cases would
+have added cases the prompts were not tuned on, so without them that judgment would rest on two
+tuned cases. Step 78 checks section 22's list, which
 includes "every XLSX trap passes or fails explicitly as expected", so that item cannot pass
 while the traps are skipped. No reordering step is needed.
 
@@ -677,3 +679,19 @@ dependency) and takes vectors rather than texts, so the Mistral call stays in th
 refuses an index that no longer matches the policies or the model, and a test fails when the
 committed index is stale (Steps 71 to 73). Query texts are embedded at search time and not
 cached: one small call per live query.
+
+## Decision 33: Keep both BM25 and vector search, without an eval to choose
+
+**Status:** resolved
+
+2026-12-20, after Step 71. Section 21 says to add `mistral-embed` vector search next to BM25 and
+"keep it only if the eval report shows a retrieval gain on labeled cases". Step 75 was planned to
+run that comparison and keep or drop the vector code. You asked to skip Step 75 and keep both
+BM25 and vector search, for demonstration. This departs from the architecture, which is left as
+written (Decision 6).
+
+**Resolution:** Step 75 is skipped. Step 74 keeps all three retrieval settings (`bm25`,
+`vector`, `hybrid`), with `bm25` as the default, so the scripted eval and the recorded scores
+are unchanged. Each report records the retrieval it used, so a run of each setting can still be
+compared with `sheet-rag report` as a demonstration, without deciding anything. The README does
+not claim that vector search improves retrieval, because no eval has measured it.

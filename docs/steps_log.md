@@ -1760,8 +1760,9 @@ must pass.
 
 **Status:** done
 
-The first of four steps for section 21's vector search, which is kept only if the eval report
-shows a retrieval gain on labeled cases. Step 70 was first planned as one step with the cache.
+The first of four steps for section 21's vector search. The architecture keeps it only if the
+eval report shows a retrieval gain on labeled cases; Decision 33 keeps it either way, for
+demonstration. Step 70 was first planned as one step with the cache.
 Done properly, it would have touched six files, so it is split: this step is the API call, and
 Step 71 the cache and settings.
 
@@ -1864,7 +1865,9 @@ only chooses which ranking to call. The citations and the injection handling fro
 not change. The tool registry calls `search_policy` synchronously, but embedding a query is a
 network call. So either dispatch becomes async for that tool, or the run loop fetches the query
 vector before dispatch. If that pushes the step past five files, it is split. With the default
-`bm25`, the scripted eval and every offline test run exactly as today.
+`bm25`, the scripted eval and every offline test run exactly as today. All three settings stay
+available for demonstration (Decision 33), and the report records which one a run used, so a
+`bm25` run and a `hybrid` run can be compared with `sheet-rag report`.
 
 Files (4): `tools/fusion.py`, `tools/tests/test_fusion.py`, `tools/policy_search.py` and
 `config.py`. Size: about 220 lines.
@@ -1875,6 +1878,9 @@ today's results exactly, and the report recording which retrieval was used. The 
 ## Step 75: Keep or drop vector search
 
 **Status:** not-started
+
+Skipped by Decision 33: both BM25 and vector search are kept, for demonstration, so no eval
+decides between them. The step is not planned to run.
 
 This step runs the live eval with `bm25` and with `hybrid`, and compares the two reports with
 Step 56's `report` command. The comparison looks at retrieval on the labeled policy cases (KA-5,
