@@ -12,11 +12,18 @@ from sheet_rag.contracts.models import (
     SearchPolicyArgs,
     SearchPolicyCall,
 )
+from sheet_rag.sources.policy_loader import load_policies
 from sheet_rag.tools.exposures import lookup_exposures
-from sheet_rag.tools.policy_search import search_policy
+from sheet_rag.tools.policy_search import PolicyIndex
 from sheet_rag.tools.registry import run_tool, source_exists
 
 YEAR_END = date(2026, 12, 31)
+HAIRCUTS = SearchPolicyCall(tool="search_policy", args=SearchPolicyArgs(query="haircuts"))
+
+
+@pytest.fixture(scope="module")
+def policy_index(pytestconfig: pytest.Config) -> PolicyIndex:
+    return PolicyIndex(load_policies(pytestconfig.rootpath, "data/policies"))
 
 
 def _exposure_call(counterparty: str) -> LookupExposuresCall:
@@ -35,9 +42,20 @@ def test_the_user_id_reaches_the_tool(connection: duckdb.DuckDBPyConnection) -> 
     assert run_tool(connection, call, "rates_analyst").finding == "found"
 
 
-def test_a_policy_call_runs_the_policy_tool(connection: duckdb.DuckDBPyConnection) -> None:
-    call = SearchPolicyCall(tool="search_policy", args=SearchPolicyArgs(query="haircuts"))
-    assert run_tool(connection, call, "sean") == search_policy(call.args)
+def test_a_policy_call_searches_the_given_index(
+    connection: duckdb.DuckDBPyConnection, policy_index: PolicyIndex
+) -> None:
+    result = run_tool(connection, HAIRCUTS, "sean", policy_index=policy_index)
+    assert result == policy_index.search(HAIRCUTS.args)
+    assert result.finding == "found"
+
+
+def test_without_an_index_a_policy_call_finds_no_passage(
+    connection: duckdb.DuckDBPyConnection,
+) -> None:
+    result = run_tool(connection, HAIRCUTS, "sean")
+    assert result.finding == "unanswered"
+    assert result.reason is Reason.NO_SUPPORTING_PASSAGE
 
 
 @pytest.mark.parametrize(
@@ -54,3 +72,16 @@ def test_source_exists_knows_exposure_rows_and_snapshots(
     connection: duckdb.DuckDBPyConnection, source_id: str, *, exists: bool
 ) -> None:
     assert source_exists(connection, source_id) is exists
+
+
+@pytest.mark.parametrize(
+    ("source_id", "exists"), [("POL-003", True), ("EXP-002", True), ("POL-999", False)]
+)
+def test_source_exists_knows_indexed_policies(
+    connection: duckdb.DuckDBPyConnection,
+    policy_index: PolicyIndex,
+    source_id: str,
+    *,
+    exists: bool,
+) -> None:
+    assert source_exists(connection, source_id, policy_index=policy_index) is exists

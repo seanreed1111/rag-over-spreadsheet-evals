@@ -9,6 +9,7 @@ error, bad stored provenance) are not model failures and are raised.
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Annotated
 from uuid import uuid4
 
@@ -33,7 +34,8 @@ from sheet_rag.harness.validate_answer import (
     unanswered,
 )
 from sheet_rag.model.base import ChatModel, ModelError, ModelOutput, ModelTimeoutError, Repair
-from sheet_rag.tools.registry import run_tool, source_exists
+from sheet_rag.tools.policy_search import PolicyIndex
+from sheet_rag.tools.registry import NO_POLICIES, run_tool, source_exists
 
 TOOL_CALL: TypeAdapter[ToolCall] = TypeAdapter(ToolCall)
 
@@ -59,10 +61,15 @@ async def run_question(
     *,
     model: ChatModel,
     connection: duckdb.DuckDBPyConnection,
+    policy_index: PolicyIndex = NO_POLICIES,
     limits: RunLimits | None = None,
 ) -> RunRecord:
-    """Route, run the tool, explain and validate; every outcome is a `RunRecord`."""
-    run = _Run(request, model, connection, limits or RunLimits())
+    """Route, run the tool, explain and validate; every outcome is a `RunRecord`.
+
+    Exposure lookups read `connection`; policy searches go to `policy_index`, which by default
+    holds no documents and finds no passage.
+    """
+    run = _Run(request, model, _Sources(connection, policy_index), limits or RunLimits())
     started = time.perf_counter()
     answer = await run.answer()
     return RunRecord(
@@ -75,6 +82,18 @@ async def run_question(
     )
 
 
+@dataclass(frozen=True)
+class _Sources:
+    """Where tools read from: DuckDB for exposures, the policy index for policies."""
+
+    connection: duckdb.DuckDBPyConnection
+    policy_index: PolicyIndex
+
+    def exists(self, source_id: str) -> bool:
+        """§13.1 rule 5: the cited source is stored in DuckDB or the policy index."""
+        return source_exists(self.connection, source_id, policy_index=self.policy_index)
+
+
 class _Run:
     """The state of one run: what was called, how often, and with which model."""
 
@@ -82,12 +101,12 @@ class _Run:
         self,
         request: Request,
         model: ChatModel,
-        connection: duckdb.DuckDBPyConnection,
+        sources: _Sources,
         limits: RunLimits,
     ) -> None:
         self.request = request
         self.model = model
-        self.connection = connection
+        self.sources = sources
         self.limits = limits
         self.run_id = uuid4().hex
         self.model_id: str | None = None
@@ -121,7 +140,12 @@ class _Run:
         self.tool_call = call
         if isinstance(call, NoToolCall):
             return unanswered(self.run_id, Reason.NO_TOOL_APPLIES, self.model_id)
-        result = run_tool(self.connection, call, request.user_id)
+        result = run_tool(
+            self.sources.connection,
+            call,
+            request.user_id,
+            policy_index=self.sources.policy_index,
+        )
         self.tool_result = result
         if result.finding == "unanswered":
             return answer_for_unanswered_result(self.run_id, result, self.model_id)
@@ -134,7 +158,7 @@ class _Run:
             result,
             draft,
             model=model_id,
-            source_exists=lambda source_id: source_exists(self.connection, source_id),
+            source_exists=self.sources.exists,
         )
 
     async def _ask[T](

@@ -44,7 +44,10 @@ def answer_from_result(
     model: str,
     source_exists: SourceCheck,
 ) -> Answer:
-    """The final answer for a `found` or `absent` result, after the §13.1 checks."""
+    """The final answer for a `found` or `absent` result, after the §13.1 checks.
+
+    Only a found exposure result carries a value and unit; a policy answer is its cited passages.
+    """
     if result.finding == "unanswered":
         msg = "an unanswered tool result has no draft to validate"
         raise ValueError(msg)
@@ -53,12 +56,13 @@ def answer_from_result(
     problem = _check(result, draft, source_exists)
     if problem is not None:
         return failed(run_id, Reason.VALIDATION_FAILED, problem, model)
+    has_value = result.tool == "lookup_exposures" and result.finding == "found"
     try:
         return Answer(
             run_id=run_id,
             status=Status.ANSWERED if result.finding == "found" else Status.ABSENT,
-            value=result.total_usd if result.finding == "found" else None,
-            unit="USD" if result.finding == "found" else None,
+            value=result.total_usd if has_value else None,
+            unit="USD" if has_value else None,
             explanation=draft.explanation,
             citations=[evidence.citation for evidence in result.evidence],
             model=model,
@@ -74,7 +78,7 @@ def _check(result: ToolResult, draft: DraftAnswer, source_exists: SourceCheck) -
     not_in_evidence = sorted(set(draft.cited_source_ids) - set(evidence_ids))
     if not_in_evidence:
         return f"rule 1: cited sources not in the evidence: {', '.join(not_in_evidence)}"
-    if result.finding == "found" and result.total_usd is None:
+    if result.tool == "lookup_exposures" and result.finding == "found" and result.total_usd is None:
         return "a found exposure result has no total"
     missing = [
         evidence.citation.source_id

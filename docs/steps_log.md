@@ -37,7 +37,7 @@ or dropping tests.
 - [Step 16: BDD answer-contract scenarios](#step-16-bdd-answer-contract-scenarios) (done)
 - [Step 17: The policy loader](#step-17-the-policy-loader) (done)
 - [Step 18: BM25 policy search](#step-18-bm25-policy-search) (done)
-- [Step 19: Wire the policy index into the run loop](#step-19-wire-the-policy-index-into-the-run-loop) (not-started)
+- [Step 19: Wire the policy index into the run loop](#step-19-wire-the-policy-index-into-the-run-loop) (done)
 <!-- toc:end -->
 
 <!--
@@ -582,11 +582,11 @@ three chunks come back, and that the index knows `POL-001` and not `POL-999`. Th
 
 ## Step 19: Wire the policy index into the run loop
 
-**Status:** not-started
+**Status:** done
 
 This step lets the run loop use a policy index. `run_tool` and `run_question` take a
 `policy_index` keyword; `search_policy` calls go to the index, and rule 5's source check passes
-a policy document id when the index holds it. The stub is removed.
+a policy document id when the index holds it.
 
 Making the argument required would also change every caller (the CLI, the BDD steps and the
 must-not-ship test) and push the step past five files. So this step adds it with a default of
@@ -596,8 +596,18 @@ pass the real index. Callers that never ask policy questions keep working unchan
 Files (4): `tools/registry.py`, `tools/tests/test_registry.py`, `harness/run.py` and
 `harness/tests/test_run.py`. Size: about 120 lines.
 
+As built (5 files, about 180 lines), answer validation also needed a change: it treated every
+`found` result as an exposure total, so a found policy result failed with "found exposure result
+has no total" and would have been given a value and a unit. Now only a found exposure result
+carries a value and `USD`; a policy answer is its cited passages. That made `harness/validate_answer.py`
+the fifth file; the end-to-end policy tests in `test_run.py` cover it. Removing the stub would
+have touched `tools/policy_search.py` and its test too, making seven files, so the stub (now
+unused) and the empty-index defaults are both removed in the step that makes every caller pass
+the real index. The run loop keeps its two sources together in a small `_Sources` holder, whose
+`exists` method is the rule 5 check.
 The step is done when tests show that a run routed to `search_policy` with a real index returns
-an `answered` policy answer citing the sentence the explainer relied on, that with no index it
+an `answered` policy answer with no value, citing the sentence the index found, that a draft
+marked unsupported is `unanswered` with `no_supporting_passage`, that with no index it
 is `unanswered` with `no_supporting_passage` as before, and that `source_exists` knows policy
 ids from the index. The gate must pass.
 

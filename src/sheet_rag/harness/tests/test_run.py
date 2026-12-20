@@ -13,7 +13,9 @@ from sheet_rag.contracts.models import Reason, Request, RunRecord, Status, ToolR
 from sheet_rag.harness.run import RunLimits, run_question
 from sheet_rag.model.base import CallKind, ModelOutput, Repair
 from sheet_rag.model.scripted import ScriptedFault, ScriptedModel, ScriptStep
+from sheet_rag.sources.policy_loader import load_policies
 from sheet_rag.tests.builders import sample_database
+from sheet_rag.tools.policy_search import PolicyIndex
 
 INVALID = "this is not JSON"
 
@@ -105,6 +107,67 @@ def test_an_unanswered_tool_result_skips_the_explainer(
     assert record.answer.citations == []
     assert [call.kind for call in model.calls] == [CallKind.ROUTE]
     assert record.tool_result is not None
+
+
+X5_QUESTION = "Do collateral haircuts apply to the watchlist?"
+X5_ROUTE = json.dumps({"tool": "search_policy", "args": {"query": "collateral haircuts watchlist"}})
+
+
+def _policy_draft(*, supported: bool = True) -> str:
+    draft = {
+        "explanation": "Collateral haircuts apply to the watchlist only.",
+        "cited_source_ids": ["POL-003"],
+        "supported": supported,
+    }
+    return json.dumps(draft)
+
+
+@pytest.fixture(scope="module")
+def policy_index(pytestconfig: pytest.Config) -> PolicyIndex:
+    return PolicyIndex(load_policies(pytestconfig.rootpath, "data/policies"))
+
+
+def _ask_policy(
+    connection: duckdb.DuckDBPyConnection, model: ScriptedModel, policy_index: PolicyIndex
+) -> RunRecord:
+    request = Request(question=X5_QUESTION, user_id="sean")
+    run = run_question(request, model=model, connection=connection, policy_index=policy_index)
+    return asyncio.run(run)
+
+
+def test_x_5_policy_answer_cites_the_sentence_found(
+    connection: duckdb.DuckDBPyConnection, policy_index: PolicyIndex
+) -> None:
+    record = _ask_policy(connection, ScriptedModel([X5_ROUTE, _policy_draft()]), policy_index)
+    assert record.answer.status is Status.ANSWERED
+    assert record.answer.value is None
+    assert record.answer.unit is None
+    assert [(c.source_id, c.location_label, c.quote) for c in record.answer.citations] == [
+        (
+            "POL-003",
+            "data/policies/POL-003.md:3-4",
+            "Collateral haircuts apply to the watchlist only.",
+        )
+    ]
+
+
+def test_a_draft_that_finds_the_passage_unsupported_is_unanswered(
+    connection: duckdb.DuckDBPyConnection, policy_index: PolicyIndex
+) -> None:
+    model = ScriptedModel([X5_ROUTE, _policy_draft(supported=False)])
+    record = _ask_policy(connection, model, policy_index)
+    assert record.answer.status is Status.UNANSWERED
+    assert record.answer.reason is Reason.NO_SUPPORTING_PASSAGE
+
+
+def test_without_an_index_a_policy_question_finds_no_passage(
+    connection: duckdb.DuckDBPyConnection,
+) -> None:
+    model = ScriptedModel([X5_ROUTE])
+    record = _run(connection, model)
+    assert record.answer.status is Status.UNANSWERED
+    assert record.answer.reason is Reason.NO_SUPPORTING_PASSAGE
+    assert [call.kind for call in model.calls] == [CallKind.ROUTE]
 
 
 def test_x_4_routed_to_no_tool_runs_nothing(connection: duckdb.DuckDBPyConnection) -> None:
