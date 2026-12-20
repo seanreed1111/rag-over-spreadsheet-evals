@@ -3,9 +3,11 @@
 `MistralClient` posts each call to `{base_url}/chat/completions` on an `httpx.AsyncClient`, with
 temperature 0 and the strict JSON schema of Decision 24, and returns the reply text with the
 model id the API reported. It does not validate the reply: the run loop does that, and repairs.
-Failures are retried by `RetryPolicy`. Timeouts that outlast the retries raise
-`ModelTimeoutError`; every other failure raises `ModelError`. No message it raises contains the
-key or the request headers: an API error is described by its status, type and message only.
+`embed` posts to `{base_url}/embeddings` for lesson 8's vector search
+(`docs/mistral-findings.md` §6). Both go through one retry loop: failures are retried by
+`RetryPolicy`. Timeouts that outlast the retries raise `ModelTimeoutError`; every other failure
+raises `ModelError`. No message it raises contains the key or the request headers: an API error
+is described by its status, type and message only.
 
 Tests pass an `httpx.MockTransport` and a `Pacing` that does not sleep, so no request leaves the
 machine and no test waits.
@@ -13,18 +15,18 @@ machine and no test waits.
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http import HTTPStatus
 from types import TracebackType
-from typing import Self
+from typing import Annotated, Self
 
 import httpx
-from pydantic import SecretStr, ValidationError
+from pydantic import Field, SecretStr, ValidationError
 
 from sheet_rag.config import Settings
-from sheet_rag.contracts.models import Request, ToolResult
+from sheet_rag.contracts.models import Frozen, Request, ToolResult
 from sheet_rag.model.base import (
     CallKind,
     ModelError,
@@ -72,6 +74,15 @@ class Pacing:
 
     sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep)
     clock: Callable[[], datetime] = field(default=_utc_now)
+
+
+class Embeddings(Frozen):
+    """The vectors for a list of texts, in input order, with the model id the API reported."""
+
+    vectors: list[list[float]]
+    model: str
+    attempts: Annotated[int, Field(ge=1)] = 1
+    usage: TokenUsage | None = None
 
 
 class _FailedAttemptError(Exception):
@@ -126,38 +137,56 @@ class MistralClient:
         """Explain the tool result; the reply should be a `DraftAnswer` as JSON."""
         return await self._complete(CallKind.EXPLAIN, explainer_messages(request, result, repair))
 
+    async def embed(self, texts: Sequence[str], *, model: str) -> Embeddings:
+        """Embed the texts in one call; the vectors come back in the order of `texts`."""
+        if not texts:
+            msg = "nothing to embed: the API refuses an empty input"
+            raise ValueError(msg)
+        body: dict[str, object] = {"model": model, "input": list(texts)}
+        return await self._call("/embeddings", body, _embeddings_parser(len(texts)))
+
     async def _complete(self, kind: CallKind, messages: list[ChatMessage]) -> ModelOutput:
-        """One call, retried by the policy; raises when every attempt failed."""
+        """One chat call, retried by the policy; raises when every attempt failed."""
         body: dict[str, object] = {
             "model": self.config.model,
             "temperature": 0,
             "messages": [message.model_dump() for message in messages],
             "response_format": response_format(kind),
         }
+        return await self._call("/chat/completions", body, _model_output)
+
+    async def _call[T: (ModelOutput, Embeddings)](
+        self, path: str, body: dict[str, object], parse: Callable[[httpx.Response], T]
+    ) -> T:
+        """Post `body` to `path`, retried by the policy; raises when every attempt failed."""
         retry = self.config.retry
-        outcome = await self._try(body)
+        outcome = await self._try(path, body, parse)
         for retry_number in range(retry.max_retries):
-            if isinstance(outcome, ModelOutput):
+            if not isinstance(outcome, _FailedAttemptError):
                 return outcome.model_copy(update={"attempts": retry_number + 1})
             now = self._pacing.clock()
             await self._pacing.sleep(retry.delay_s(retry_number, outcome.retry_after, now))
-            outcome = await self._try(body)
-        if isinstance(outcome, ModelOutput):
+            outcome = await self._try(path, body, parse)
+        if not isinstance(outcome, _FailedAttemptError):
             return outcome.model_copy(update={"attempts": retry.max_retries + 1})
         detail = f"{outcome} (after {retry.max_retries + 1} attempt(s))"
         raise ModelTimeoutError(detail) if outcome.timed_out else ModelError(detail)
 
-    async def _try(self, body: dict[str, object]) -> ModelOutput | _FailedAttemptError:
-        """One attempt: the reply, or the failure if it is worth retrying."""
+    async def _try[T: (ModelOutput, Embeddings)](
+        self, path: str, body: dict[str, object], parse: Callable[[httpx.Response], T]
+    ) -> T | _FailedAttemptError:
+        """One attempt: the parsed reply, or the failure if it is worth retrying."""
         try:
-            return await self._attempt(body)
+            return await self._attempt(path, body, parse)
         except _FailedAttemptError as error:
             return error
 
-    async def _attempt(self, body: dict[str, object]) -> ModelOutput:
-        """One HTTP call: the reply, or `_FailedAttemptError` if worth retrying."""
+    async def _attempt[T: (ModelOutput, Embeddings)](
+        self, path: str, body: dict[str, object], parse: Callable[[httpx.Response], T]
+    ) -> T:
+        """One HTTP call: the parsed reply, or `_FailedAttemptError` if worth retrying."""
         try:
-            response = await self._http.post("/chat/completions", json=body)
+            response = await self._http.post(path, json=body)
         except httpx.TimeoutException as error:
             detail = f"Mistral timed out: {type(error).__name__}"
             raise _FailedAttemptError(detail, timed_out=True) from None
@@ -165,12 +194,53 @@ class MistralClient:
             detail = f"could not reach Mistral: {type(error).__name__}"
             raise _FailedAttemptError(detail, timed_out=False) from None
         if response.status_code == HTTPStatus.OK:
-            return _model_output(response)
+            return parse(response)
         detail = _describe_error(response)
         if is_retryable_status(response.status_code):
             retry_after = response.headers.get("retry-after")
             raise _FailedAttemptError(detail, timed_out=False, retry_after=retry_after)
         raise ModelError(detail)
+
+
+def _embeddings_parser(count: int) -> Callable[[httpx.Response], Embeddings]:
+    """A parser for an embeddings reply that must hold exactly `count` vectors."""
+
+    def parse(response: httpx.Response) -> Embeddings:
+        data = _json_object(response)
+        items, model = data.get("data"), data.get("model")
+        if not isinstance(items, list) or not isinstance(model, str):
+            msg = "Mistral embeddings reply has no data list or model id"
+            raise ModelError(msg)
+        by_index: dict[int, list[float]] = {}
+        for item in items:
+            index, vector = _embedding_item(item)
+            by_index[index] = vector
+        if sorted(by_index) != list(range(count)) or len(items) != count:
+            msg = f"Mistral returned {len(items)} embeddings for {count} texts"
+            raise ModelError(msg)
+        vectors = [by_index[index] for index in range(count)]
+        if len({len(vector) for vector in vectors}) != 1:
+            msg = "Mistral returned embeddings of different lengths"
+            raise ModelError(msg)
+        return Embeddings(vectors=vectors, model=model, usage=_usage(data))
+
+    return parse
+
+
+def _embedding_item(item: object) -> tuple[int, list[float]]:
+    """One `{index, embedding}` entry, checked for shape."""
+    index = item.get("index") if isinstance(item, dict) else None
+    vector = item.get("embedding") if isinstance(item, dict) else None
+    numbers = (int, float)
+    if (
+        not isinstance(index, int)
+        or not isinstance(vector, list)
+        or not vector
+        or not all(isinstance(x, numbers) and not isinstance(x, bool) for x in vector)
+    ):
+        msg = "Mistral embeddings reply has an entry without an index and a list of numbers"
+        raise ModelError(msg)
+    return index, [float(x) for x in vector]
 
 
 def _model_output(response: httpx.Response) -> ModelOutput:

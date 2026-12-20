@@ -88,7 +88,7 @@ or dropping tests.
 - [Step 67: Lesson 7 findings and limitations](#step-67-lesson-7-findings-and-limitations) (not-started)
 - [Step 68: Docling's CSV input next to the native loader](#step-68-doclings-csv-input-next-to-the-native-loader) (not-started)
 - [Step 69: Hold-out cases](#step-69-hold-out-cases) (not-started)
-- [Step 70: The embeddings call in the Mistral client](#step-70-the-embeddings-call-in-the-mistral-client) (not-started)
+- [Step 70: The embeddings call in the Mistral client](#step-70-the-embeddings-call-in-the-mistral-client) (done)
 - [Step 71: The embedding cache](#step-71-the-embedding-cache) (not-started)
 - [Step 72: Vector search next to BM25](#step-72-vector-search-next-to-bm25) (not-started)
 - [Step 73: Keep or drop vector search](#step-73-keep-or-drop-vector-search) (not-started)
@@ -1756,7 +1756,7 @@ must pass.
 
 ## Step 70: The embeddings call in the Mistral client
 
-**Status:** not-started
+**Status:** done
 
 The first of four steps for section 21's vector search, which is kept only if the eval report
 shows a retrieval gain on labeled cases. Step 70 was first planned as one step with the cache.
@@ -1777,6 +1777,8 @@ rather than copied. The findings go into `docs/mistral-findings.md`.
 
 Files (3): `model/client.py`, `model/tests/test_client.py` and `docs/mistral-findings.md`. Size:
 about 200 lines.
+
+As built: `MistralClient.embed(texts, model=...)` returns `Embeddings` (vectors in input order, the model id, attempts and token usage). It shares one generic retry loop with chat: `_call`, `_try` and `_attempt` now take the path and a reply parser, and the chat tests pass unchanged. The embeddings parser orders vectors by `index`. It refuses a reply with the wrong count, a repeated index, vectors of different lengths, or an entry that is not a list of numbers (booleans included). An empty input raises `ValueError` before any request. New tests: request shape, out-of-order reply, six malformed replies, a 429 retried, a 400 not retried, empty input. A live test (marked `live`) embeds one sentence and gets a 1024-dimension unit vector. The findings are in `docs/mistral-findings.md` §6. Files: 3, about 230 lines.
 
 The step is done when tests with a mock transport show a request built correctly, vectors
 returned in input order even when the reply lists them out of order, a reply of the wrong shape

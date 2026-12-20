@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from collections.abc import Callable
 from datetime import UTC, datetime
 
@@ -11,6 +12,7 @@ from pydantic import SecretStr
 
 from sheet_rag.config import Settings
 from sheet_rag.contracts.models import Request, ToolResult
+from sheet_rag.mistral_settings import require_mistral_key
 from sheet_rag.model.base import (
     ChatModel,
     ModelError,
@@ -19,7 +21,7 @@ from sheet_rag.model.base import (
     Repair,
     TokenUsage,
 )
-from sheet_rag.model.client import ClientConfig, MistralClient, Pacing
+from sheet_rag.model.client import ClientConfig, Embeddings, MistralClient, Pacing
 from sheet_rag.model.retry import RetryPolicy
 
 FAKE_KEY = "mstrlK4vQ9xT2bLmFAKEFAKEFAKEp7RzW3nYc8HdJ5"
@@ -273,3 +275,100 @@ def test_the_config_comes_from_the_settings(monkeypatch: pytest.MonkeyPatch) -> 
     assert config.base_url == "https://api.mistral.ai/v1"
     assert config.request_timeout_s == 20.0
     assert config.retry.max_retries == 5
+
+
+# --------------------------------------------------------------------------- embeddings ----
+
+EMBED_MODEL = "mistral-embed"
+
+
+def _embed_reply(vectors: list[list[float]], *, order: list[int] | None = None) -> httpx.Response:
+    indexes = order if order is not None else list(range(len(vectors)))
+    data = [{"object": "embedding", "index": i, "embedding": vectors[i]} for i in indexes]
+    usage = {"prompt_tokens": 7, "completion_tokens": 0, "total_tokens": 7}
+    body = {"id": "e-1", "object": "list", "model": EMBED_MODEL, "data": data, "usage": usage}
+    return httpx.Response(200, json=body)
+
+
+def _embed(recorder: _Recorder, texts: list[str]) -> Embeddings:
+    async def call() -> Embeddings:
+        async with recorder.client() as client:
+            return await client.embed(texts, model=EMBED_MODEL)
+
+    return asyncio.run(call())
+
+
+def test_an_embedding_request_names_the_model_and_the_texts() -> None:
+    recorder = _Recorder(_embed_reply([[1.0, 0.0], [0.0, 1.0]]))
+    result = _embed(recorder, ["first", "second"])
+    (sent,) = recorder.requests
+    assert str(sent.url) == "https://api.mistral.ai/v1/embeddings"
+    assert sent.headers["authorization"] == f"Bearer {FAKE_KEY}"
+    assert json.loads(sent.content) == {"model": EMBED_MODEL, "input": ["first", "second"]}
+    assert result == Embeddings(
+        vectors=[[1.0, 0.0], [0.0, 1.0]],
+        model=EMBED_MODEL,
+        usage=TokenUsage(prompt_tokens=7, completion_tokens=0, total_tokens=7),
+    )
+
+
+def test_vectors_come_back_in_input_order_whatever_the_reply_order() -> None:
+    recorder = _Recorder(_embed_reply([[1.0], [2.0], [3.0]], order=[2, 0, 1]))
+    assert _embed(recorder, ["a", "b", "c"]).vectors == [[1.0], [2.0], [3.0]]
+
+
+@pytest.mark.parametrize(
+    ("response", "message"),
+    [
+        (_embed_reply([[1.0]]), "returned 1 embeddings for 2 texts"),
+        (_embed_reply([[1.0], [2.0]], order=[0, 0]), "returned 2 embeddings for 2 texts"),
+        (_embed_reply([[1.0], [2.0, 3.0]]), "embeddings of different lengths"),
+        (_embed_reply([[1.0], []]), "without an index and a list of numbers"),
+        (_embed_reply([[1.0], [True]]), "without an index and a list of numbers"),
+        (httpx.Response(200, json={"data": []}), "no data list or model id"),
+    ],
+)
+def test_a_malformed_embeddings_reply_is_a_model_error(
+    response: httpx.Response, message: str
+) -> None:
+    with pytest.raises(ModelError, match=message):
+        _embed(_Recorder(response), ["a", "b"])
+
+
+def test_an_embedding_call_is_retried_like_a_chat_call() -> None:
+    recorder = _Recorder(_error(429, headers={"Retry-After": "2"}), _embed_reply([[1.0]]))
+    result = _embed(recorder, ["a"])
+    assert result.attempts == 2
+    assert recorder.sleeps == [2.0]
+
+
+def test_a_400_embedding_call_is_not_retried() -> None:
+    recorder = _Recorder(_error(400), _embed_reply([[1.0]]))
+    with pytest.raises(ModelError, match="Mistral returned 400"):
+        _embed(recorder, ["a"])
+    assert len(recorder.requests) == 1
+
+
+def test_an_empty_input_is_refused_before_any_request() -> None:
+    recorder = _Recorder()
+    with pytest.raises(ValueError, match="nothing to embed"):
+        _embed(recorder, [])
+    assert recorder.requests == []
+
+
+@pytest.mark.live
+@pytest.mark.skipif(
+    "MISTRAL_API_KEY" not in os.environ,
+    reason="live: run through ~/.local/bin/with-mistral to call Mistral",
+)
+def test_live_mistral_embed_returns_one_unit_vector() -> None:
+    async def call() -> Embeddings:
+        config = ClientConfig.from_settings(Settings())
+        async with MistralClient(require_mistral_key(), config) as client:
+            return await client.embed(["Amounts are stored in thousands."], model=EMBED_MODEL)
+
+    result = asyncio.run(call())
+    (vector,) = result.vectors
+    assert result.model == EMBED_MODEL
+    assert len(vector) == 1024
+    assert abs(sum(x * x for x in vector) - 1.0) < 1e-3

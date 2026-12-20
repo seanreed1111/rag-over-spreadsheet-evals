@@ -70,3 +70,21 @@ roles `system`, `user` and `assistant`, `temperature` (the client sends 0), `max
 `model_length`, `error` or `tool_calls`) and `usage`. A finish reason of `error` fails the call
 as a model error. Any other reply goes to the run loop as text: a reply cut short (`length`) is
 almost always invalid JSON, so it fails validation and gets the run loop's repair.
+
+## 6. Embeddings
+
+Probed on 2026-12-20, for lesson 8's vector search (Step 70), with three small requests
+through `with-mistral`:
+
+- `POST /v1/embeddings` with `{"model": "mistral-embed", "input": [texts]}` returns
+  `{id, object: "list", model, data, usage}`. Each `data` entry is `{object: "embedding", index,
+  embedding}`, and `index` gives the input position. The client orders the vectors by `index`
+  rather than trusting the list order.
+- `mistral-embed` vectors have 1024 dimensions and unit length, so cosine similarity is a plain
+  dot product (inner product).
+- `usage` counts `prompt_tokens` and `total_tokens` (22 for two short sentences), with
+  `completion_tokens` 0, so the chat client's `TokenUsage` reads it unchanged.
+- An empty `input` list is refused with 422, so the client refuses it before sending. A bad
+  model name is a 400 `invalid_model`, which is not retried, as with chat.
+- `GET /v1/models/mistral-embed` gives the alias `mistral-embed-2312`, `deprecation: null` and a
+  context of 8192 tokens.
