@@ -12,8 +12,8 @@ from sheet_rag.contracts.models import EvalReport, Reason
 # the lesson 1 stub did that, and since Step 9 the run loop does it with an empty model script
 # (Decision 7). An empty answer meets an empty expectation: KA-6 expects `failed` (status,
 # completed); 8 cases expect no value; 5 expect no sources or locations. Since lesson 2 the CSV
-# sources ingest cleanly, so CSV parse is 11/11; there is no XLSX manifest until lesson 6, so
-# XLSX parse is 0/11.
+# sources ingest cleanly, so CSV parse is 11/11. There is no XLSX manifest until lesson 6, so
+# XLSX cases are not run and fail every stage (Decision 18).
 STUB_COUNTS = {
     "parse": "11/11",
     "route": "0/11",
@@ -26,7 +26,7 @@ STUB_COUNTS = {
     "schema_valid": "11/11",
     "completed": "1/11",
 }
-XLSX_STUB_COUNTS = STUB_COUNTS | {"parse": "0/11"}
+XLSX_NOT_RUN_COUNTS = dict.fromkeys(STUB_COUNTS, "0/11")
 
 
 def _invoke(*args: str) -> str:
@@ -67,7 +67,7 @@ def test_evaluate_both_formats(pytestconfig: pytest.Config, tmp_path: Path) -> N
     output = _evaluate(pytestconfig.rootpath, tmp_path, "--format", "both")
     csv_block, xlsx_block = output.split("format xlsx")
     assert _counts(csv_block) == STUB_COUNTS
-    assert _counts(xlsx_block) == XLSX_STUB_COUNTS
+    assert _counts(xlsx_block) == XLSX_NOT_RUN_COUNTS
     assert len(list(tmp_path.glob("eval-*-xlsx.json"))) == 1
 
 

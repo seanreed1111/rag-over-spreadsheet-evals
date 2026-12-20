@@ -10,8 +10,10 @@ from decimal import Decimal
 from typing import Final
 
 from sheet_rag.contracts.models import (
+    Answer,
     Case,
     CaseResult,
+    Reason,
     RunRecord,
     SourceFormat,
     Stage,
@@ -46,6 +48,29 @@ def score_case(
         failure_label=failure_label(case, record),
         model_calls=record.model_calls,
         latency_ms=record.latency_ms,
+    )
+
+
+def score_not_run(case: Case, *, run_format: SourceFormat, detail: str) -> CaseResult:
+    """Score a case that was never run because its format did not ingest (Decision 18).
+
+    Every stage fails, including those an empty answer would otherwise meet, so a format with
+    nothing loaded cannot score.
+    """
+    answer = Answer(
+        run_id="not-run", status=Status.FAILED, reason=Reason.INGESTION_FAILED, explanation=detail
+    )
+    not_reached = f"not reached: {detail}"
+    return CaseResult(
+        case_id=case.case_id,
+        format=run_format,
+        answer=answer,
+        tool=None,
+        evidence_source_ids=[],
+        stages=[StageResult(stage=stage, passed=False, detail=not_reached) for stage in Stage],
+        failure_label=None if case.expected_value is None else UNLABELED,
+        model_calls=0,
+        latency_ms=0.0,
     )
 
 

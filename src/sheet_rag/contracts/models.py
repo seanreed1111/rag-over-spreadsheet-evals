@@ -54,6 +54,7 @@ class Reason(StrEnum):
     INVALID_MODEL_OUTPUT = "invalid_model_output"
     BUDGET_EXCEEDED = "budget_exceeded"
     VALIDATION_FAILED = "validation_failed"
+    INGESTION_FAILED = "ingestion_failed"  # the format was not run (Decision 18)
 
 
 _NEEDS_CITATION = frozenset({Status.ANSWERED, Status.ABSENT})

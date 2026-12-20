@@ -29,6 +29,7 @@ or dropping tests.
 - [Step 8: Answer validation](#step-8-answer-validation) (done)
 - [Step 9: The run loop](#step-9-the-run-loop) (done)
 - [Step 10: Stub out `search_policy`](#step-10-stub-out-search_policy) (done)
+- [Step 11: Skip the runs for a format that did not ingest](#step-11-skip-the-runs-for-a-format-that-did-not-ingest) (done)
 <!-- toc:end -->
 
 <!--
@@ -338,12 +339,29 @@ The step is done when tests show that the stub returns `unanswered`, `no_support
 with no evidence, and that a `search_policy` call through the registry gets that result. The gate
 must pass.
 
+## Step 11: Skip the runs for a format that did not ingest
+
+**Status:** done
+
+Decision 18 chose to skip running the cases for a format whose ingestion produced no tables
+(today, XLSX). Running them would send tool calls to an empty database and crash `evaluate` once
+cases have real scripts. `evaluation/scoring.py` gets `score_not_run(case, run_format, detail)`,
+which returns a case result with a `failed` answer, reason `ingestion_failed`, and every stage
+failed as not reached. The reason is added to `Reason` in `contracts/models.py`. `evaluate` uses
+it for a format without tables and runs the cases only when ingestion succeeded, so the temporary
+database no longer needs an empty fallback.
+
+Files (5): `contracts/models.py`, `evaluation/scoring.py`, `evaluation/tests/test_scoring.py`,
+`cli.py` and `tests/test_cli.py`. Estimated size: about 80 lines.
+
+The step is done when tests show that a case that was not run fails every stage with the detail
+naming ingestion, that `evaluate --format both` reports 0/11 on every XLSX stage and the
+unchanged counts for CSV, and that the gate passes.
+
 After these steps, lesson 3 still needs:
 
 - per-case scripts for the eval, so `sheet-rag evaluate` runs the scripted model case by case,
-  together with the `citation_verified` stage using the independent check. It needs a decision
-  on how a format whose ingestion failed is run (its tool calls would hit an empty
-  database; Decision 18);
+  together with the `citation_verified` stage using the independent check;
 - the must-not-ship checks;
 - the BDD answer-contract scenarios.
 

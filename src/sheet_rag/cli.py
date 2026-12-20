@@ -16,11 +16,18 @@ from uuid import uuid4
 import duckdb
 import typer
 
-from sheet_rag.contracts.models import Case, FormatRun, Request, RunRecord, SourceFormat
+from sheet_rag.contracts.models import (
+    Case,
+    CaseResult,
+    FormatRun,
+    Request,
+    RunRecord,
+    SourceFormat,
+)
 from sheet_rag.evaluation.cases import load_cases
 from sheet_rag.evaluation.citations import verify_location
 from sheet_rag.evaluation.report import build_report, summarize, write_report
-from sheet_rag.evaluation.scoring import score_case
+from sheet_rag.evaluation.scoring import score_case, score_not_run
 from sheet_rag.harness.run import run_question
 from sheet_rag.ingest.pipeline import ingest as run_ingestion
 from sheet_rag.ingest.report import summarize_ingestion, write_ingestion_report
@@ -144,12 +151,15 @@ def evaluate(
             manifest=str(manifest),
             ingestion=ingestion.report if ingestion else None,
         )
-        with _eval_database(ingestion.tables if ingestion else None) as connection:
-            records = asyncio.run(_run_cases(cases, connection))
-        results = [
-            score_case(case, record, run_format=source_format, parse_ok=run.parse_ok)
-            for case, record in zip(cases, records, strict=True)
-        ]
+        tables = ingestion.tables if ingestion else None
+        results = (
+            _run_and_score(cases, tables, source_format, parse_ok=run.parse_ok)
+            if tables is not None
+            else [
+                score_not_run(case, run_format=source_format, detail="ingestion failed")
+                for case in cases
+            ]
+        )
         report = build_report(
             run, results, project_root=root, dataset_dirs=[root / "data", root / "evals"]
         )
@@ -168,6 +178,17 @@ def _read_for_inspection(file: Path, sheet: str | None) -> CsvFile:
     return read_csv(file, str(file))
 
 
+def _run_and_score(
+    cases: list[Case], tables: ValidatedTables, source_format: SourceFormat, *, parse_ok: bool
+) -> list[CaseResult]:
+    with _eval_database(tables) as connection:
+        records = asyncio.run(_run_cases(cases, connection))
+    return [
+        score_case(case, record, run_format=source_format, parse_ok=parse_ok)
+        for case, record in zip(cases, records, strict=True)
+    ]
+
+
 async def _run_cases(cases: list[Case], connection: duckdb.DuckDBPyConnection) -> list[RunRecord]:
     # Per-case scripts come in a later step. Until then the empty script fails every run with
     # model_error, as the lesson 1 stub did, so the scores do not change.
@@ -179,12 +200,8 @@ async def _run_cases(cases: list[Case], connection: duckdb.DuckDBPyConnection) -
 
 
 @contextmanager
-def _eval_database(tables: ValidatedTables | None) -> Generator[duckdb.DuckDBPyConnection]:
-    """A read-only connection to the format's tables, or to an empty database without them."""
-    if tables is None:
-        with duckdb.connect(":memory:") as connection:
-            yield connection
-        return
+def _eval_database(tables: ValidatedTables) -> Generator[duckdb.DuckDBPyConnection]:
+    """A read-only connection to a temporary database holding the format's tables."""
     with tempfile.TemporaryDirectory(prefix="sheet-rag-eval-") as folder:
         db_path = Path(folder) / "eval.duckdb"
         run = IngestionRunRow(

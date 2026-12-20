@@ -7,6 +7,7 @@ import pytest
 
 from sheet_rag.contracts.models import (
     Answer,
+    Case,
     CaseResult,
     Evidence,
     LookupExposuresArgs,
@@ -18,7 +19,12 @@ from sheet_rag.contracts.models import (
     Status,
     ToolResult,
 )
-from sheet_rag.evaluation.scoring import count_stages, failure_label, score_case
+from sheet_rag.evaluation.scoring import (
+    count_stages,
+    failure_label,
+    score_case,
+    score_not_run,
+)
 from sheet_rag.tests.builders import csv_citation, failed_answer, make_case
 
 EXP_003_LINE = "EXP-003,CP-001,2026-12-31,250,USD_THOUSANDS"
@@ -139,3 +145,28 @@ def test_wrong_ka1_totals_are_labeled(value: Decimal, label: str) -> None:
 def test_missing_value_is_unlabeled_and_right_value_has_no_label() -> None:
     assert failure_label(make_case(), RunRecord(answer=failed_answer())) == "unlabeled"
     assert failure_label(make_case(), _ka1_correct_run()) is None
+
+
+KA_6 = make_case(
+    case_id="KA-6",
+    expected_status=Status.FAILED,
+    expected_value=None,
+    expected_sources=[],
+    expected_reason=Reason.MODEL_TIMEOUT,
+    expected_locations=[],
+    fault="model_timeout",
+)
+
+
+@pytest.mark.parametrize(
+    ("case", "label"), [(make_case(), "unlabeled"), (KA_6, None)], ids=["KA-1", "KA-6"]
+)
+def test_a_case_that_was_not_run_fails_every_stage(case: Case, label: str | None) -> None:
+    result = score_not_run(case, run_format="xlsx", detail="ingestion failed")
+    assert [item.stage for item in result.stages] == list(Stage)
+    assert not any(item.passed for item in result.stages)
+    assert {item.detail for item in result.stages} == {"not reached: ingestion failed"}
+    assert result.answer.status is Status.FAILED
+    assert result.answer.reason is Reason.INGESTION_FAILED
+    assert result.model_calls == 0
+    assert result.failure_label == label

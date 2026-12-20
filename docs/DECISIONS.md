@@ -26,7 +26,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 15: Do the bookkeeping files count toward the 5-file limit?](#decision-15-do-the-bookkeeping-files-count-toward-the-5-file-limit) (resolved)
 - [Decision 16: XLSX provenance waits for lesson 6](#decision-16-xlsx-provenance-waits-for-lesson-6) (resolved)
 - [Decision 17: An async model interface with a repair argument](#decision-17-an-async-model-interface-with-a-repair-argument) (resolved)
-- [Decision 18: How to run the eval for a format whose ingestion failed](#decision-18-how-to-run-the-eval-for-a-format-whose-ingestion-failed) (unresolved)
+- [Decision 18: How to run the eval for a format whose ingestion failed](#decision-18-how-to-run-the-eval-for-a-format-whose-ingestion-failed) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -330,7 +330,7 @@ CLI's empty script still fails every run with `model_error` and the scores do no
 
 ## Decision 18: How to run the eval for a format whose ingestion failed
 
-**Status:** unresolved
+**Status:** resolved
 
 2026-12-20, found while building Step 9. `sheet-rag evaluate --format both` runs all 11 cases
 once per format. For each format it first ingests that format's manifest, and the cases then
@@ -357,4 +357,9 @@ hiding them, the whole `evaluate` command would crash on the first XLSX case. Th
 
 Option 1 is recommended.
 
-**Resolution:** None
+**Resolution:** Option 1, chosen by the user on 2026-12-20 and built in Step 11. A format whose
+ingestion did not produce tables is not run. Each case gets a `failed` answer with a new reason,
+`ingestion_failed`, added to `Reason` because section 7.1 has none that fits; this is a
+departure from the architecture's reason list. Every stage of such a case fails with the detail
+"not reached: ingestion failed", including the stages an empty answer would otherwise pass, so
+the XLSX report reads 0/11 on every stage until lesson 6.
