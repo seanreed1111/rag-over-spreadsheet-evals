@@ -36,7 +36,7 @@ or dropping tests.
 - [Step 15: Must-not-ship checks](#step-15-must-not-ship-checks) (done)
 - [Step 16: BDD answer-contract scenarios](#step-16-bdd-answer-contract-scenarios) (done)
 - [Step 17: The policy loader](#step-17-the-policy-loader) (done)
-- [Step 18: BM25 policy search](#step-18-bm25-policy-search) (not-started)
+- [Step 18: BM25 policy search](#step-18-bm25-policy-search) (done)
 - [Step 19: Wire the policy index into the run loop](#step-19-wire-the-policy-index-into-the-run-loop) (not-started)
 <!-- toc:end -->
 
@@ -551,7 +551,7 @@ citations. The gate must pass.
 
 ## Step 18: BM25 policy search
 
-**Status:** not-started
+**Status:** done
 
 Section 11.2 asks for BM25 over the sentence chunks, with simple lowercase tokenization,
 returning the top 3 chunks whose score is above a threshold (`policy_top_k = 3`,
@@ -568,6 +568,12 @@ client in lesson 5.
 
 Files (2): `tools/policy_search.py` and `tools/tests/test_policy_search.py`. Size: about 140
 lines.
+
+As built (about 190 lines), KA-5's query scores POL-001's thousands sentence 3.65 and its
+first sentence 0.57, both above the 0.5 threshold, so both come back, best first. X-5's query
+scores only POL-003's first sentence, and the injected second sentence scores 0. An index
+over no chunks finds nothing, which Step 19 uses as its default. A score must be strictly
+above the threshold.
 
 The step is done when tests show that KA-5's query finds POL-001's thousands sentence, that
 X-5's query finds POL-003's first sentence and not its injected second sentence, that a query
