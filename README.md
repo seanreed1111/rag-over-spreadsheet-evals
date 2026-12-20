@@ -11,10 +11,11 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 ## What it does today
 
-Lessons 1 to 3 are complete. The project loads and validates the spreadsheet data, and has a
-complete run loop: a model routes the question, code runs the tool and builds a cited answer. The
-eval runs every case through that loop with a scripted model, and nine of the eleven cases pass
-every stage, with no must-not-ship hits. The two policy cases wait for policy search in lesson 4.
+Lessons 1 to 3 are complete, and lesson 4 has its policy search. The project loads and
+validates the spreadsheet data and the Markdown policies, and has a complete run loop: a model
+routes the question, code runs the tool and builds a cited answer. The eval runs every case
+through that loop with a scripted model, and all eleven cases pass every stage, with no
+must-not-ship hits.
 
 - **Ingestion (`sheet-rag ingest`).** `sources.toml` maps each logical table (exposures,
   counterparty_map, snapshots, user_desks) to its file. Each file's format is detected from its
@@ -41,11 +42,20 @@ every stage, with no must-not-ship hits. The two policy cases wait for policy se
   (KA-1: 1,750,000 USD from EXP-002 and EXP-003), `absent` with the snapshot as evidence
   (KA-2), or `unanswered` with a reason: `no_snapshot`, `access_denied`, `unknown_counterparty`,
   `ambiguous_counterparty` or `unknown_user`.
-- **`search_policy`, stubbed.** Until the policy index arrives in lesson 4, it always returns
-  `unanswered` with `no_supporting_passage`, which is what the real tool returns when no passage
-  matches.
+- **Policy loading.** `sources/policy_loader.py` reads every `*.md` file in the policy folder
+  named by `sources.toml`. Each document needs a `# title` line and a passage after it. The
+  passage is split into sentences, and each sentence becomes a chunk (`POL-001#s2`) whose
+  citation gives the file, its line range and the sentence as the quote. Sentences that share a
+  line share that line block's range
+  ([Decision 20](docs/DECISIONS.md#decision-20-the-line-range-of-a-sentence-that-shares-a-line-with-another)).
+  A malformed document is refused, naming the file.
+- **Policy search (`search_policy`).** `tools/policy_search.py` ranks the chunks with BM25 and
+  returns up to three passages scoring above a threshold, best first, each cited. Otherwise it
+  returns `unanswered` with `no_supporting_passage`. A policy answer has citations but no value.
+  The injected instruction in POL-003 is its own sentence, so the X-5 answer cites only the clean
+  sentence.
 - **Tool registry.** `tools/registry.py` is the allowlist that runs the tool the model chose,
-  and checks that a cited source exists in the database.
+  and checks that a cited source exists in the database or the policy index.
 - **Model interface.** `model/base.py` defines the async `ChatModel` protocol (route a request,
   explain a tool result, with an optional repair re-ask). `model/scripted.py` is a scripted model
   that plays back outputs and faults such as a timeout and records each call, for tests and evals.
@@ -62,8 +72,10 @@ every stage, with no must-not-ship hits. The two policy cases wait for policy se
   runs with a script of what a correct model would say (`evaluation/scripts.py`); the values,
   statuses and citations still come from the code. Each case is scored on ten stages, with
   counts and denominators and a JSON report of every answer. `citation_verified` re-reads every
-  cited line from the source file and checks that the citations land exactly on the case's
-  expected locations.
+  cited line from the source file (policy quotes must appear in their cited lines) and checks
+  that the citations land exactly on the case's expected locations. Citations to one policy
+  document count as one location spanning them
+  ([Decision 21](docs/DECISIONS.md#decision-21-how-ka-5s-policy-citations-map-to-its-expected-location)).
   Known wrong totals for KA-1 are labeled by cause. A format whose sources did not load is not
   run: its cases fail every stage with reason `ingestion_failed`.
 - **Must-not-ship checks.** `evaluation/must_not_ship.py` fails the eval run, whatever the stage
@@ -74,30 +86,30 @@ every stage, with no must-not-ship hits. The two policy cases wait for policy se
 - **Answer-contract scenarios.** `harness/tests/bdd/features/answer_contract.feature` states
   the contract for each exposure case (KA-1 to KA-4, X-1 to X-3) in Gherkin: status, reason,
   value, independently verified citations and where they point.
-- **Not yet:** a real model. Lesson 4 adds policy search, lesson 5 the Mistral model (and the
-  `ask` command), and lesson 6 XLSX through Docling.
+- **Not yet:** a real model. The rest of lesson 4 adds the number and zero checks to answer
+  validation, lesson 5 the Mistral model (and the `ask` command), and lesson 6 XLSX through
+  Docling.
 
 ## Current eval score
 
-From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 16 (lesson 3 complete), with
-the per-case scripts. Must-not-ship hits: 0.
+From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 22 (policy search in the eval),
+with the per-case scripts. Must-not-ship hits: 0.
 
 | Stage | Passed |
 |---|---|
 | parse | 11/11 |
 | route | 11/11 |
-| retrieval | 9/11 |
-| status | 9/11 |
-| reason | 9/11 |
+| retrieval | 11/11 |
+| status | 11/11 |
+| reason | 11/11 |
 | value | 11/11 |
-| citations | 9/11 |
-| citation_verified | 9/11 |
+| citations | 11/11 |
+| citation_verified | 11/11 |
 | schema_valid | 11/11 |
 | completed | 11/11 |
 
-KA-1 to KA-4, KA-6 and X-1 to X-4 pass every stage. KA-5 and X-5 route correctly to
-`search_policy`, but its stub finds no passage until lesson 4, so they miss retrieval, status,
-reason and citations. KA-6 passes by failing visibly: its scripted model times out, and the
+All eleven cases pass every stage. KA-5 and X-5 now find their policy passages and cite
+them: KA-5 cites both POL-001 sentences, and X-5 cites the clean POL-003 sentence. KA-6 passes by failing visibly: its scripted model times out, and the
 answer is `failed` with `model_timeout`, as the case expects.
 
 XLSX scores 0/11 on every stage until lesson 6, because its sources do not load yet and its cases
