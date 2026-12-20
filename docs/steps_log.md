@@ -59,6 +59,19 @@ or dropping tests.
 - [Step 38: The eval runner, out of the CLI](#step-38-the-eval-runner-out-of-the-cli) (done)
 - [Step 39: `evaluate --live`](#step-39-evaluate---live) (done)
 - [Step 40: Live tests and the first real eval report](#step-40-live-tests-and-the-first-real-eval-report) (done)
+- [Step 41: The practice workbook](#step-41-the-practice-workbook) (not-started)
+- [Step 42: `sheet-rag fixtures build`](#step-42-sheet-rag-fixtures-build) (not-started)
+- [Step 43: Docling findings](#step-43-docling-findings) (not-started)
+- [Step 44: The Docling reader](#step-44-the-docling-reader) (not-started)
+- [Step 45: The XLSX loader](#step-45-the-xlsx-loader) (not-started)
+- [Step 46: XLSX rows in the store, and citations rebuilt from them](#step-46-xlsx-rows-in-the-store-and-citations-rebuilt-from-them) (not-started)
+- [Step 47: Ingesting the workbook](#step-47-ingesting-the-workbook) (not-started)
+- [Step 48: The openpyxl citation check](#step-48-the-openpyxl-citation-check) (not-started)
+- [Step 49: Verified XLSX provenance](#step-49-verified-xlsx-provenance) (not-started)
+- [Step 50: Format parity](#step-50-format-parity) (not-started)
+- [Step 51: The XLSX eval](#step-51-the-xlsx-eval) (not-started)
+- [Step 52: `inspect` for XLSX](#step-52-inspect-for-xlsx) (not-started)
+- [Step 53: Lesson 6 live, in both formats](#step-53-lesson-6-live-in-both-formats) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1116,3 +1129,233 @@ As built: the live tests are in `src/sheet_rag/tests/test_live.py`, not `harness
 The step is done when `uv run pytest` skips the live tests without a key, the live tests have run once through
 the wrapper, and the first real eval report is written and its stage counts are in the
 README with the exact model id. That meets lesson 5's exit check, with XLSX left for lesson 6.
+
+## Step 41: The practice workbook
+
+**Status:** not-started
+
+Lesson 6 starts with a workbook to load. This step adds `evaluation/xlsx_fixtures.py` (section
+15.4), the one application module besides the citation check that may use openpyxl.
+`build_practice(data_dir, out_dir)` writes `practice.xlsx` with one sheet per CSV table
+(exposures, counterparty_map, snapshots, user_desks), the header on row 1 and every cell
+written as text, exactly as the CSV has it. The duplicate `CP-001` row is kept, so the XLSX
+side meets the same trap. The builder is a table of fixture specs, one so far, so lesson 7's
+trap workbooks add entries rather than functions.
+
+Files (2): `evaluation/xlsx_fixtures.py` and `evaluation/tests/test_xlsx_fixtures.py`. Size:
+about 150 lines.
+
+The step is done when tests show, reading the built workbook back with openpyxl, four sheets
+named after the tables, each holding the CSV's header and records cell for cell as text, with
+nothing hidden and no formulas. The gate must pass.
+
+## Step 42: `sheet-rag fixtures build`
+
+**Status:** not-started
+
+Section 17's `sheet-rag fixtures build` writes the fixtures to `artifacts/fixtures/xlsx/` for
+inspection by hand. `cli.py` is 305 lines and lesson 6 adds two more commands to it, so this
+step starts a `commands/` package: `commands/fixtures.py` holds the `fixtures` group as a Typer
+sub-app, and `cli.py` only registers it with `add_typer`. Later commands that grow go the same
+way.
+
+Files (5): `commands/__init__.py`, `commands/fixtures.py`, `commands/tests/__init__.py`,
+`commands/tests/test_fixtures.py` and `cli.py`. Size: about 90 lines.
+
+The step is done when a test runs `sheet-rag fixtures build --out DIR` and finds
+`practice.xlsx` there with the four sheets, `cli.py` has grown by a few lines only, and the
+existing CLI tests pass. The gate must pass.
+
+## Step 43: Docling findings
+
+**Status:** not-started
+
+Section 24 lists what must be learned about Docling before the loader is written, from the
+installed version (2.159.1), not from memory. As with Step 28, this step answers each question
+with a throwaway probe in the scratchpad: convert `practice.xlsx` and small workbooks built for
+each question (a blank row and a blank column, a title row above the header, a merged cell,
+formula cells with and without a cached value, typed numbers and dates, a hidden sheet), then
+look at the native `DoclingDocument`. It records in `docs/docling-findings.md`, with the
+version: how sheets appear and where the sheet name is, how tables are split, whether cell
+offsets are zero-based and table- or sheet-relative and whether provenance gives the table's
+position on the sheet, blank and merged cells, formulas, numbers and dates, hidden sheets,
+header flags, whether conversion needs any model download or network, and what the CSV path
+gives for comparison. Anything that departs from section 8.4's plan becomes a decision.
+
+Files (1): `docs/docling-findings.md`. Size: about 200 lines.
+
+The step is done when every question in section 24's Docling list has an answer backed by what
+the probe printed, and the rule for turning a cell's offsets into a worksheet coordinate is
+written down, or the doc says plainly that no such rule exists. No code changes.
+
+## Step 44: The Docling reader
+
+**Status:** not-started
+
+The loader should not depend on Docling's object model directly. This step adds
+`sources/xlsx_reader.py`: `read_workbook(path)` converts the file with Docling's
+`DocumentConverter` and returns plain contracts, one `SheetTable` per table found (the sheet
+name, the cells with their row and column offsets, text, header flag and span, and the table's
+position on the sheet when the findings say Docling gives it). Every Docling behavior it relies
+on cites `docs/docling-findings.md`. A file Docling cannot convert raises `SourceError` naming
+the file.
+
+Files (2): `sources/xlsx_reader.py` and `sources/tests/test_xlsx_reader.py`. Size: about 200
+lines.
+
+The step is done when tests on `practice.xlsx` (built into a temporary folder by Step 41's
+builder) show four tables on the four named sheets with the expected cell texts and offsets,
+and an unreadable file failing with its name. The gate must pass.
+
+## Step 45: The XLSX loader
+
+**Status:** not-started
+
+This step adds `sources/xlsx_loader.py` (section 8.4). For each manifest entry it picks the
+table on the named sheet, narrowed by `range` and `header_row` when given. It checks the header
+against the table's declared columns with the same rule as the CSV loader, which moves out of
+`csv_loader.py` into a shared `sources/headers.py` so the two cannot drift. It then builds one
+`SourceRow` per data row with raw string values and an `XlsxLocation` (sheet, cell range,
+cell values), skipping blank rows and reporting them. Cell ranges follow the rule from Step 43,
+and `provenance_status` stays `table_level` until Step 49 has checked every range against
+openpyxl.
+
+Files (4): `sources/xlsx_loader.py`, `sources/tests/test_xlsx_loader.py`, `sources/headers.py`
+and `sources/csv_loader.py`. Size: about 250 lines.
+
+The step is done when tests show `practice.xlsx` giving the same raw values per table as the
+CSVs, ranges such as `A3:E3` for EXP-002, a missing or extra column failing with the sheet
+named, and the CSV loader's tests passing unchanged. The gate must pass.
+
+## Step 46: XLSX rows in the store, and citations rebuilt from them
+
+**Status:** not-started
+
+Decision 16 left two things for lesson 6: the store keeps a cell range only once it is
+verified, and it joins cell values with commas, so an `XlsxLocation` cannot be rebuilt from a
+stored row. This step settles it as a decision: the store keeps the cell range and the
+provenance status for every XLSX row, and the cell values as a JSON array, so the location
+reads back exactly. `citation_from_provenance` then builds the XLSX citation, with the joined
+cells as its quote, instead of refusing it.
+
+Files (4): `ingest/store.py`, `ingest/tests/test_store.py`, `tools/provenance.py` and
+`tools/tests/test_provenance.py`. Size: about 160 lines.
+
+The step is done when tests store an XLSX row whose cell holds a comma and read back an equal
+`XlsxLocation` and citation, CSV rows store and read back unchanged, and malformed stored XLSX
+provenance (no sheet, bad JSON) raises `ProvenanceError`. The gate must pass.
+
+## Step 47: Ingesting the workbook
+
+**Status:** not-started
+
+This step connects the loader to ingestion. `ingest/pipeline.py` sends an XLSX table to the
+XLSX loader instead of refusing it, and reports blank rows by sheet and row. The project gets
+`sources.xlsx.toml` (section 8.1), pointing at `artifacts/fixtures/xlsx/practice.xlsx`. The
+workbook is derived from `data/`, so the step proposes, as a decision, that ingesting or
+evaluating the XLSX format builds it first if it is missing, rather than relying on a
+hand-run `fixtures build`.
+
+Files (3): `ingest/pipeline.py`, `ingest/tests/test_pipeline_xlsx.py` and `sources.xlsx.toml`.
+Size: about 150 lines.
+
+The step is done when a test ingests the XLSX manifest into DuckDB with the same row counts as
+CSV (4/4/2/2 read, one duplicate dropped, one unit conversion), stored rows carry XLSX
+provenance, and `lookup_exposures` answers KA-1 from the XLSX database with XLSX citations. The
+gate must pass.
+
+## Step 48: The openpyxl citation check
+
+**Status:** not-started
+
+Section 13.2 checks an `XlsxLocation` without the project's loaders: open the workbook with
+openpyxl (`data_only=True`), read `sheet!cell_range`, and compare cell by cell after the same
+normalization as section 9.1. This step adds that to `evaluation/citations.py`, checks that an
+XLSX quote is the joined cells, and maps XLSX citations to logical locations. The table map
+becomes keyed by file and sheet, because every table lives in the same workbook.
+
+Files (4): `evaluation/citations.py`, `evaluation/tests/test_citations.py`,
+`evaluation/runner.py` (the checker for a manifest) and `cli.py` (`ingest`'s location check).
+Size: about 180 lines.
+
+The step is done when tests show a correct XLSX citation passing, a wrong range, a changed cell
+and a wrong sheet each failing with a clear detail, `exposures:EXP-002` coming from an XLSX
+citation, and the CSV checks unchanged. The gate must pass.
+
+## Step 49: Verified XLSX provenance
+
+**Status:** not-started
+
+Section 7.2 allows `provenance_status="verified"` only once the loader's cell ranges match the
+openpyxl oracle for every row. This step adds that oracle test: ingest `practice.xlsx` and run
+every loaded row's location through Step 48's check. Once it passes, the loader marks its ranges
+`verified`, and a decision records the evidence and the rule from Step 43 it confirms. If any
+row fails, the status stays `table_level` and the gap is recorded, never patched over.
+
+Files (2): `sources/xlsx_loader.py` and `sources/tests/test_xlsx_oracle.py`. Size: about 90
+lines.
+
+The step is done when the oracle test passes for all 11 loaded rows, the loader emits
+`verified`, and `sheet-rag ingest --sources sources.xlsx.toml` reports 11/11 row locations
+verified. The gate must pass.
+
+## Step 50: Format parity
+
+**Status:** not-started
+
+Section 15.3: `evaluation/parity.py` loads the same logical tables from `sources.toml` and
+`sources.xlsx.toml` and compares the validated typed rows, ignoring locations: same keys, same
+values, same order by key. It returns a `ParityResult` that lists each difference by table, key
+and column, and a one-line summary for the report's `parity` field.
+
+Files (2): `evaluation/parity.py` and `evaluation/tests/test_parity.py`. Size: about 150 lines.
+
+The step is done when tests show the two manifests at parity, and a workbook with one changed
+amount and one missing row failing with both differences named. The gate must pass.
+
+## Step 51: The XLSX eval
+
+**Status:** not-started
+
+With the loader, store and checks in place, `sheet-rag evaluate --format xlsx` and `both` run
+the XLSX cases instead of scoring them as not run. The step builds the practice workbook first
+(per Step 47's decision) and writes the parity result into both reports for `both`. The
+expected locations already name logical rows, so the cases need no change.
+
+Files (3): `cli.py`, `tests/test_cli.py` and `evaluation/runner.py`. Size: about 120 lines.
+
+The step is done when the CLI test for `--format both` shows 11/11 on every stage for both
+formats with no must-not-ship hits and parity passing in the reports, and every XLSX citation
+verifies against openpyxl. The gate must pass.
+
+## Step 52: `inspect` for XLSX
+
+**Status:** not-started
+
+Section 17: for XLSX, `sheet-rag inspect` lists the sheets, the tables Docling finds, their
+cell offsets, the header guess, merged cells and formula cells, as Docling reports them. This
+is the main tool for your real files. The step moves `inspect` out of `cli.py` into
+`commands/inspect.py` (the pattern from Step 42), and adds the XLSX view from Step 44's reader
+with `--sheet` to narrow it.
+
+Files (3): `commands/inspect.py`, `commands/tests/test_inspect.py` and `cli.py`. Size: about
+180 lines.
+
+The step is done when tests show `practice.xlsx` listed with four sheets and their tables,
+offsets and headers, `--sheet exposures` narrowing to one, and the CSV view unchanged. The gate
+must pass.
+
+## Step 53: Lesson 6 live, in both formats
+
+**Status:** not-started
+
+Lesson 6's exit check: parity passes, all 11 cases pass in both formats with scripted models
+and live, and XLSX citations verify. This step runs
+`~/.local/bin/with-mistral uv run sheet-rag evaluate --live --format both` once and records the
+counts, model id and parity result in the README and the steps log. Cases the live model fails
+become steps of their own, as in Step 40.
+
+Files (1): `README.md`. Size: about 40 lines.
+
+The step is done when the live reports for both formats are written and their counts are in
+the README, which meets lesson 6's exit check and leaves lesson 7's trap workbooks.
