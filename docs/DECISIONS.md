@@ -25,6 +25,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 14: Step size and commit limits](#decision-14-step-size-and-commit-limits) (resolved)
 - [Decision 15: Do the bookkeeping files count toward the 5-file limit?](#decision-15-do-the-bookkeeping-files-count-toward-the-5-file-limit) (resolved)
 - [Decision 16: XLSX provenance waits for lesson 6](#decision-16-xlsx-provenance-waits-for-lesson-6) (resolved)
+- [Decision 17: An async model interface with a repair argument](#decision-17-an-async-model-interface-with-a-repair-argument) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -304,3 +305,24 @@ Option 1 would push Step 4 past one module and its tests, all for rows no loader
 **Resolution:** Option 2. `citation_from_provenance` raises `ProvenanceError` for an XLSX row,
 naming lesson 6. Lesson 6 has to settle how an unverified cell range and the cell values are
 stored, so that a citation can be rebuilt from the store exactly.
+
+## Decision 17: An async model interface with a repair argument
+
+**Status:** resolved
+
+2026-12-20, made while writing Step 6. Section 12.1 builds the Mistral client on
+`httpx.AsyncClient`, and section 12.2 has the harness re-ask once, with the validation error,
+after invalid model output. The options for the interface:
+
+1. A synchronous interface. The Mistral client would then need a sync wrapper around its async
+   HTTP calls, or a switch to the sync `httpx.Client`.
+2. An async interface (`async def route`, `async def explain`). The harness becomes async, the
+   CLI calls it with `asyncio.run`, and the run timeout can use `asyncio.timeout`.
+
+Separately, the re-ask could be a third method, or an optional argument on both calls.
+
+**Resolution:** Option 2, with an optional keyword argument `repair: Repair | None` on both calls,
+carrying the rejected output and the error. This keeps the interface stable when the run loop
+adds repairs. Tests call the scripted model with `asyncio.run`, so no new test dependency is
+needed. A call past the end of a script raises `ScriptExhaustedError`, a `ModelError`, so the
+CLI's empty script still fails every run with `model_error` and the scores do not change.

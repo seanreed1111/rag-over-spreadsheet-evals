@@ -24,7 +24,7 @@ or dropping tests.
 - [Step 3: Load and validate the CSVs](#step-3-load-and-validate-the-csvs) (done)
 - [Step 4: Citations from stored provenance](#step-4-citations-from-stored-provenance) (done)
 - [Step 5: The `lookup_exposures` tool](#step-5-the-lookup_exposures-tool) (done)
-- [Step 6: Model interface and the scripted model](#step-6-model-interface-and-the-scripted-model) (not-started)
+- [Step 6: Model interface and the scripted model](#step-6-model-interface-and-the-scripted-model) (done)
 <!-- toc:end -->
 
 <!--
@@ -199,7 +199,7 @@ Every citation must pass the independent check, and the gate must pass.
 
 ## Step 6: Model interface and the scripted model
 
-**Status:** not-started
+**Status:** done
 
 This step defines what the harness may ask of a model, and the scripted model that tests and
 evals will use. `model/base.py` is the interface. It has two calls: `route`, for a request, and
@@ -211,8 +211,12 @@ order, raises a scripted fault such as a timeout when the script says so, record
 and fails clearly when its script runs out. The interface and its first implementation share a
 step because the interface alone has no behavior to test.
 
-Files (3): `model/base.py`, `model/scripted.py` and `model/tests/test_scripted.py`. Estimated
-size: about 250 lines.
+As built, the interface is the `ChatModel` protocol of section 12.1. It is async, and both calls
+take an optional `repair` argument for the one re-ask in section 12.2 (Decision 17). Running past
+the end of the script raises `ScriptExhaustedError`, which is a `ModelError`.
+
+Files (3): `model/base.py`, `model/scripted.py` and `model/tests/test_scripted.py`. Size: about
+230 lines.
 
 The step is done when tests show that the scripted model returns its outputs in order, raises
 its scripted timeout as the interface's timeout error, records each call with its kind and
