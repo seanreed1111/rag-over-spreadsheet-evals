@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "bd_2026_12_20_rag_over_spreadsheet_evals",
+  "project_id": "81a6ea33-c469-444b-9c36-e5b8ed55c1c3"
+}
