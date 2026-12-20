@@ -89,7 +89,7 @@ or dropping tests.
 - [Step 68: Docling's CSV input next to the native loader](#step-68-doclings-csv-input-next-to-the-native-loader) (not-started)
 - [Step 69: Hold-out cases](#step-69-hold-out-cases) (not-started)
 - [Step 70: The embeddings call in the Mistral client](#step-70-the-embeddings-call-in-the-mistral-client) (done)
-- [Step 71: The FAISS policy index](#step-71-the-faiss-policy-index) (not-started)
+- [Step 71: The FAISS policy index](#step-71-the-faiss-policy-index) (done)
 - [Step 72: `sheet-rag index build`](#step-72-sheet-rag-index-build) (not-started)
 - [Step 73: Commit the built index](#step-73-commit-the-built-index) (not-started)
 - [Step 74: Vector search next to BM25](#step-74-vector-search-next-to-bm25) (not-started)
@@ -1789,7 +1789,7 @@ chat tests unchanged. A live test (marked `live`) embeds one sentence. The gate 
 
 ## Step 71: The FAISS policy index
 
-**Status:** not-started
+**Status:** done
 
 Replanned after Step 70: you asked for FAISS, with the vectors saved in the repository, along
 the lines of `agent-setup/vectorstore.py` (Decision 32). This step is the store alone, adapted
@@ -1811,6 +1811,8 @@ direct dependency.
 
 Files (4): `tools/vector_index.py`, `tools/tests/test_vector_index.py`, `pyproject.toml` and
 `uv.lock`. Size: about 220 lines, plus the lock entries.
+
+As built: `PolicyVectorIndex` in `tools/vector_index.py`. `build(model, chunks, vectors)` normalizes the vectors and adds them to an `IndexFlatIP` sized by the vectors. `search(query_vector, k)` returns `(PolicyChunk, cosine)` pairs, closest first, and refuses a query of the wrong dimension. `save` writes `index.faiss` and `chunks.json` (model, dimension, and per row the chunk id and the SHA-256 of its sentence; no text). `load(folder, chunks, model)` raises `StaleIndexError` for another model, chunks added or removed, a changed sentence, a missing or garbled sidecar, or an `index.faiss` that does not match its sidecar. Loaded results carry the current chunks' citations. The tests use the real policy chunks with one fixed axis per chunk, so ranks and cosines are exact. `uv add faiss-cpu numpy` added faiss-cpu 1.16.1 and made numpy (2.5.5, already locked through Docling) direct. Files: 4, about 290 lines plus 27 lock lines.
 
 The step is done when tests with fixed vectors show the nearest chunks ranked by cosine
 similarity, a save and load giving the same results, and a stale index refused for each of the
