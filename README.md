@@ -137,12 +137,20 @@ must-not-ship hits.
   build `practice.xlsx` when it is missing (Decision 29). The citation verifier re-reads each
   XLSX citation's `sheet!cell_range` with openpyxl and compares it cell by cell, without the
   project's loaders, and maps it to the same logical row as its CSV twin (`exposures:EXP-002`).
-  The ranges are still marked `table_level` until a test has checked every row's range against
-  openpyxl.
-- **Not yet:** verified ranges, format parity, parity in the eval reports and `inspect` for XLSX
-  (the rest of lesson 6), the `report` command that compares two eval reports, lesson 7's XLSX
-  trap fixtures, and lesson 8's optional extensions. Every remaining step is planned in
-  `docs/steps_log.md` (Steps 51 to 74).
+  Every range the loader gives is checked against openpyxl by a test (all 12 practice rows,
+  plus tables placed away from A1), so XLSX rows are marked `verified` and their citations name
+  the range (Decision 30).
+- **Format parity (`evaluation/parity.py`).** Ingests both manifests and compares the validated
+  rows by key, with locations left out. Each difference names its table, key and column.
+  `evaluate --format both` writes the result into both reports (`parity ok: 11 rows match`) and
+  exits 1 when the formats differ.
+- **`sheet-rag inspect` for workbooks.** For each sheet, it shows the tables Docling finds with
+  their worksheet ranges, the header guess, every row and any merged cells. `--sheet` narrows
+  it to one sheet. Docling reads cached values only, so formula cells cannot be listed, and the
+  output says so (`commands/inspection.py`).
+- **Not yet:** the live run in both formats (the rest of lesson 6), the `report` command that
+  compares two eval reports, lesson 7's XLSX trap fixtures, and lesson 8's optional extensions.
+  Every remaining step is planned in `docs/steps_log.md` (Steps 55 to 74).
 
 ## Current eval score
 
@@ -171,10 +179,10 @@ document. KA-6 passes by failing visibly: its explainer call gets an injected ti
 answer is `failed` with `model_timeout`. `uv run pytest -m live` (through `with-mistral`) runs the
 same eleven cases as tests, and all pass.
 
-**XLSX (scripted, after Step 50):** `sheet-rag evaluate --format xlsx` gives **11/11 on every
-stage**, with 0 must-not-ship hits, the same as CSV. Every XLSX citation re-reads correctly from
-the workbook with openpyxl, and `sheet-rag ingest --sources sources.xlsx.toml` verifies 11/11
-row locations. The live eval has not been run on XLSX yet.
+**XLSX (scripted, after Step 54):** `sheet-rag evaluate --format both` gives **11/11 on every
+stage in both formats**, with 0 must-not-ship hits and `parity ok: 11 rows match`. Every XLSX
+citation re-reads correctly from the workbook with openpyxl, and `sheet-rag ingest --sources
+sources.xlsx.toml` verifies 11/11 row locations. The live eval has not been run on XLSX yet.
 
 ## Setup and commands
 
@@ -184,6 +192,7 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 uv sync                                   # install (editable) with dev and eval groups
 uv run sheet-rag ingest                   # load + validate sources.toml into DuckDB
 uv run sheet-rag inspect data/exposures.csv   # what the loader sees, line by line
+uv run sheet-rag inspect artifacts/fixtures/xlsx/practice.xlsx --sheet exposures   # what Docling sees
 uv run sheet-rag fixtures build           # write the XLSX fixtures (ingest/evaluate build them if missing)
 uv run sheet-rag evaluate                 # run the eval: --format csv|xlsx|both
 ~/.local/bin/with-mistral uv run sheet-rag evaluate --live   # the eval against Mistral
