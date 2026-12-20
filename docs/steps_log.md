@@ -9,12 +9,22 @@ status line and, if useful, add a sentence saying what was done or what changed.
 list below links to every step and shows its status; it is updated whenever a step is added or
 changes status.
 
+Each step is, as a rule, one module and its tests, with its own exit check, so each commit can
+be read on its own and shows clearly what was done and why. A
+step's commit has a hard limit of 5 files and 500 changed lines (Decision 14). Each step lists
+the files it will touch and an estimate of its size before any code is written. A step that
+grows past the limit is split at a responsibility boundary, never squeezed by merging modules
+or dropping tests.
+
 <!-- toc:start -->
 ## Contents
 
 - [Step 1: Project scaffold](#step-1-project-scaffold) (done)
 - [Step 2: Contracts and the eval loader](#step-2-contracts-and-the-eval-loader) (done)
 - [Step 3: Load and validate the CSVs](#step-3-load-and-validate-the-csvs) (done)
+- [Step 4: Citations from stored provenance](#step-4-citations-from-stored-provenance) (not-started)
+- [Step 5: The `lookup_exposures` tool](#step-5-the-lookup_exposures-tool) (not-started)
+- [Step 6: Model interface and the scripted model](#step-6-model-interface-and-the-scripted-model) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -127,3 +137,88 @@ duplicate at `data/counterparty_map.csv:3`, converts EXP-003 from 250 USD_THOUSA
 `sheet-rag evaluate` now scores CSV `parse` at 11/11. The gate passes with 117 tests. Decisions 11
 to 13 record the report's read and loaded counts, the module and command layout, and what was
 deferred.
+
+## Step 4: Citations from stored provenance
+
+**Status:** not-started
+
+This is the first of the lesson 3 steps. Every row in DuckDB carries its provenance in the
+columns `src_file`, `src_kind`, `src_line`, `src_sheet`, `src_range` and `src_text`. A new module,
+`tools/provenance.py`, turns those columns into a `Citation`. A CSV row becomes a `CsvLocation`
+with its line and raw text, and an XLSX row becomes an `XlsxLocation` with
+`provenance_status="table_level"` until lesson 6 verifies coordinates. The quote is the stored
+source text. It is its own module because both the exposure tool and, later, the evaluation's
+location checks need the same mapping. A row with an unknown `src_kind` or missing columns is an
+error, never a guessed location.
+
+Files (2): `tools/provenance.py` and `tools/tests/test_provenance.py`. Estimated size: about 120
+lines.
+
+The step is done when tests show that the stored EXP-002 row becomes a citation to
+`data/exposures.csv` line 3 that passes the independent check, that an XLSX row becomes a
+table-level location naming its sheet, and that bad provenance is rejected. The gate must pass.
+
+## Step 5: The `lookup_exposures` tool
+
+**Status:** not-started
+
+This step adds `tools/exposures.py`, the tool from section 11.1, in the order the section gives.
+First it resolves the user. Then it resolves the counterparty by a case-insensitive exact match
+on name or id, with no fuzzy matching. It checks the desk permission before reading any exposure
+row, so a denied answer reveals nothing. Then it checks the snapshot and runs the fixed
+parameterized query. It returns `absent` with the snapshot row as evidence, or `found` with a
+`Decimal` total. Each found row becomes evidence with its citation (from Step 4) and conversion
+text, and the SQL and its parameters are kept in the `ToolResult`. The tool gets a read-only
+DuckDB connection from its caller and never opens one itself. The tool tests and, later, the
+harness tests need a loaded sample database, so a `sample_database` builder is added to the
+shared test builders.
+
+Files (3): `tools/exposures.py`, `tools/tests/test_exposures.py` and `tests/builders.py`
+(modified). Estimated size: about 350 lines, roughly half of them tests.
+
+The step is done when the tool returns the expected finding for every exposure case:
+
+- KA-1: found, 1,750,000 USD, citing EXP-002 and EXP-003 at `data/exposures.csv` lines 3 and 4.
+- KA-2: absent, citing SNAP-2026-12-31 at `data/snapshots.csv` line 3.
+- KA-3: `no_snapshot`.
+- KA-4: `access_denied`, with no evidence and no exposure query run.
+- X-1: 800,000 USD for `rates_analyst`.
+- X-2: 1,200,000 USD from EXP-001.
+- X-3: `unknown_counterparty`.
+
+An unknown user gives `unknown_user`, and an ambiguous name gives `ambiguous_counterparty`.
+Every citation must pass the independent check, and the gate must pass.
+
+## Step 6: Model interface and the scripted model
+
+**Status:** not-started
+
+This step defines what the harness may ask of a model, and the scripted model that tests and
+evals will use. `model/base.py` is the interface. It has two calls: `route`, for a request, and
+`explain`, for a request and a tool result. Each returns the raw text the model produced and the
+model id. The file also defines the errors a model call can raise: a timeout, and other model
+errors. Prompts stay out of the harness; the Mistral client in lesson 5 builds its own prompts
+behind this interface. `model/scripted.py` is `ScriptedModel`. It plays back a list of outputs in
+order, raises a scripted fault such as a timeout when the script says so, records every call,
+and fails clearly when its script runs out. The interface and its first implementation share a
+step because the interface alone has no behavior to test.
+
+Files (3): `model/base.py`, `model/scripted.py` and `model/tests/test_scripted.py`. Estimated
+size: about 250 lines.
+
+The step is done when tests show that the scripted model returns its outputs in order, raises
+its scripted timeout as the interface's timeout error, records each call with its kind and
+inputs, and raises a clear error when its script is exhausted. The gate must pass.
+
+After these three steps, lesson 3 still needs:
+
+- the tool registry, the allowlist that dispatches a validated tool call;
+- answer validation, the section 13.1 checks that turn a tool result and a draft into the final
+  `Answer`;
+- the run loop in `harness/run.py`, replacing the lesson 1 stub; the CLI will pass a scripted
+  model with an empty script, so the scores do not change yet;
+- per-case scripts, together with the `citation_verified` stage using the independent check;
+- the must-not-ship checks;
+- the BDD answer-contract scenarios.
+
+Each will be written out as its own step, one module with its tests, before it starts.

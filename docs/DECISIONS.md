@@ -22,6 +22,8 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 11: Rows read and rows loaded in the ingestion report](#decision-11-rows-read-and-rows-loaded-in-the-ingestion-report) (resolved)
 - [Decision 12: Module and command layout for lesson 2](#decision-12-module-and-command-layout-for-lesson-2) (resolved)
 - [Decision 13: What lesson 2 leaves for later](#decision-13-what-lesson-2-leaves-for-later) (resolved)
+- [Decision 14: Step size and commit limits](#decision-14-step-size-and-commit-limits) (resolved)
+- [Decision 15: Do the bookkeeping files count toward the 5-file limit?](#decision-15-do-the-bookkeeping-files-count-toward-the-5-file-limit) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -243,3 +245,40 @@ runs a whole ingestion should live, or how `evaluate` finds its inputs.
 - The policy location check (lesson 4).
 - Using the verifier in the `citation_verified` stage. That needs the citations that arrive with
   lesson 3, along with mapping logical locations such as `exposures:EXP-002` to file lines.
+
+## Decision 14: Step size and commit limits
+
+**Status:** resolved
+
+2026-12-20, after Step 3. Step 3's commit changed 26 files (1,725 lines added, 59 deleted),
+because each lesson was treated as one step and a lesson crosses four or five modules. A commit
+that size is hard to review.
+
+**Resolution:** From Step 4 on, a step is, as a rule, one module and its tests, with its own exit
+check. Each step's commit has a hard limit of 5 files and 500 changed lines. The next steps are
+written out in the steps log, with their files and estimated size, before any code is written.
+`git diff --shortstat` is watched during the work. A step that heads over the limit is split at a
+responsibility boundary. It is never kept under the limit by merging modules, dropping tests or
+crowding logic together, because clean code and sound architecture come before the count.
+
+## Decision 15: Do the bookkeeping files count toward the 5-file limit?
+
+**Status:** resolved
+
+2026-12-20. Every step changes three bookkeeping files: `docs/steps_log.md` (status),
+`docs/DECISIONS.md` (when a decision is made) and `.beads/issues.jsonl` (the issue export).
+Counting them would leave two files for code and tests in most steps, so a module with its tests
+and one shared builder would already break the limit. The options:
+
+1. Count every file in the commit.
+2. Count code, tests and config. The three bookkeeping files are excluded, but their changes
+   are kept to the step's own entries. README updates before a push go in their own commit.
+3. Commit the bookkeeping changes separately, right after each step's code commit.
+
+Option 2 is recommended: each step stays in one commit that someone can read on its own, and the
+limit still applies to everything that is not bookkeeping.
+
+**Resolution:** Option 2. The 5-file and 500-line limit counts code, tests and config. The three
+bookkeeping files (`docs/steps_log.md`, `docs/DECISIONS.md`, `.beads/issues.jsonl`) do not count,
+and their changes in a step stay limited to that step's own entries. README updates before a push
+go in their own commit.
