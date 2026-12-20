@@ -2,7 +2,8 @@
 
 Re-reads each cited location without the project's loaders, so a loader bug cannot vouch for
 itself. CSV lines are counted the way `sed -n <line>p` counts them: split on newline, with a
-trailing carriage return removed. XLSX (lesson 6) and policy (lesson 4) checks come later.
+trailing carriage return removed. A policy citation passes when its quote appears in the named
+lines joined, with white space normalized. The XLSX check comes in lesson 6.
 
 `CitationChecker` also names each citation's logical location, the form `expected_locations`
 uses (`exposures:EXP-002`, `POL-001:3-4`), so one expectation file serves every format.
@@ -69,15 +70,21 @@ def verify_location(location: Location | RowLocation, project_root: Path) -> Loc
     """Check that the location's recorded text is really at that place in the file."""
     if isinstance(location, CsvLocation):
         return _verify_csv(location, project_root)
+    if isinstance(location, PolicyLocation):
+        return LocationCheck(
+            label=location.label, passed=False, detail="a policy location needs its quote"
+        )
     return LocationCheck(
         label=location.label, passed=False, detail=f"no verifier for {location.kind} yet"
     )
 
 
 def verify_citation(citation: Citation, project_root: Path) -> LocationCheck:
-    """Check the location, and for CSV that the quote is the cited line itself."""
-    check = verify_location(citation.location, project_root)
+    """Check the location, and that the quote is the cited line (CSV) or in the lines (policy)."""
     location = citation.location
+    if isinstance(location, PolicyLocation):
+        return _verify_policy(location, citation.quote, project_root)
+    check = verify_location(location, project_root)
     if check.passed and isinstance(location, CsvLocation) and citation.quote != location.raw_text:
         return LocationCheck(label=check.label, passed=False, detail="quote is not the cited line")
     return check
@@ -99,4 +106,21 @@ def _verify_csv(location: CsvLocation, project_root: Path) -> LocationCheck:
             passed=False,
             detail=f"file has {actual!r}, citation has {wanted!r}",
         )
+    return LocationCheck(label=location.label, passed=True)
+
+
+def _verify_policy(location: PolicyLocation, quote: str, project_root: Path) -> LocationCheck:
+    """The quote, white space normalized, must appear in lines `line_start` to `line_end`."""
+    path = project_root / location.file
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as error:
+        return LocationCheck(label=location.label, passed=False, detail=f"cannot read: {error}")
+    if location.line_end > len(lines):
+        detail = f"file has {len(lines)} lines, citation ends at line {location.line_end}"
+        return LocationCheck(label=location.label, passed=False, detail=detail)
+    cited = " ".join(" ".join(lines[location.line_start - 1 : location.line_end]).split())
+    if " ".join(quote.split()) not in cited:
+        detail = f"quote {quote!r} is not in the cited lines {cited!r}"
+        return LocationCheck(label=location.label, passed=False, detail=detail)
     return LocationCheck(label=location.label, passed=True)

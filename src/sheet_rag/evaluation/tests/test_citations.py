@@ -13,6 +13,7 @@ from sheet_rag.contracts.models import (
 )
 from sheet_rag.evaluation.citations import CitationChecker, verify_citation, verify_location
 from sheet_rag.ingest.pipeline import ingest
+from sheet_rag.sources.policy_loader import load_policies
 from sheet_rag.tests.builders import EXP_002_LINE, csv_citation
 
 
@@ -46,15 +47,49 @@ def test_citation_quote_must_be_the_cited_line(pytestconfig: pytest.Config) -> N
     assert verify_citation(tampered, root).detail == "quote is not the cited line"
 
 
-def test_missing_file_and_unsupported_kinds_fail(tmp_path: Path) -> None:
+def test_missing_files_fail(tmp_path: Path) -> None:
     missing = CsvLocation(file="gone.csv", line=2, raw_text="x")
     assert "cannot read" in verify_location(missing, tmp_path).detail
-    policy = Citation(
-        source_id="POL-001",
-        location=PolicyLocation(file="data/policies/POL-001.md", line_start=3, line_end=4),
-        quote="Exposure is reported in US dollars as of the snapshot date.",
+    assert "cannot read" in verify_citation(_policy("Any.", 3, 3), tmp_path).detail
+
+
+def _policy(quote: str, line_start: int, line_end: int, doc: str = "POL-001") -> Citation:
+    location = PolicyLocation(
+        file=f"data/policies/{doc}.md", line_start=line_start, line_end=line_end
     )
-    assert verify_citation(policy, tmp_path).detail == "no verifier for policy yet"
+    return Citation(source_id=doc, location=location, quote=quote)
+
+
+def test_every_policy_chunk_verifies(pytestconfig: pytest.Config) -> None:
+    root = pytestconfig.rootpath
+    chunks = load_policies(root, "data/policies")
+    assert [verify_citation(c.citation, root).passed for c in chunks] == [True] * len(chunks)
+
+
+def test_a_sentence_split_across_lines_verifies(pytestconfig: pytest.Config) -> None:
+    quote = (
+        "A counterparty with no rows in a complete snapshot has no reported exposure for that date."
+    )
+    assert verify_citation(_policy(quote, 3, 4, "POL-002"), pytestconfig.rootpath).passed
+
+
+def test_a_policy_quote_not_in_its_lines_fails(pytestconfig: pytest.Config) -> None:
+    thousands = "Amounts stored in thousands must be multiplied by 1,000."
+    check = verify_citation(_policy(thousands, 3, 3), pytestconfig.rootpath)
+    assert not check.passed
+    assert "is not in the cited lines 'Exposure is reported in US dollars" in check.detail
+
+
+def test_a_policy_range_past_the_end_fails(pytestconfig: pytest.Config) -> None:
+    check = verify_citation(_policy("Any.", 4, 9), pytestconfig.rootpath)
+    assert check.detail == "file has 4 lines, citation ends at line 9"
+
+
+def test_a_policy_location_alone_cannot_be_verified(pytestconfig: pytest.Config) -> None:
+    location = PolicyLocation(file="data/policies/POL-001.md", line_start=3, line_end=3)
+    assert verify_location(location, pytestconfig.rootpath).detail == (
+        "a policy location needs its quote"
+    )
 
 
 TABLE_FILES: dict[str, TableName] = {

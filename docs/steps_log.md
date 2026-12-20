@@ -38,7 +38,7 @@ or dropping tests.
 - [Step 17: The policy loader](#step-17-the-policy-loader) (done)
 - [Step 18: BM25 policy search](#step-18-bm25-policy-search) (done)
 - [Step 19: Wire the policy index into the run loop](#step-19-wire-the-policy-index-into-the-run-loop) (done)
-- [Step 20: Verify policy citations independently](#step-20-verify-policy-citations-independently) (not-started)
+- [Step 20: Verify policy citations independently](#step-20-verify-policy-citations-independently) (done)
 - [Step 21: One logical location per cited policy document](#step-21-one-logical-location-per-cited-policy-document) (not-started)
 - [Step 22: Evaluate with the real policy index](#step-22-evaluate-with-the-real-policy-index) (not-started)
 <!-- toc:end -->
@@ -618,7 +618,7 @@ After these steps, the eval still runs with the empty index.
 
 ## Step 20: Verify policy citations independently
 
-**Status:** not-started
+**Status:** done
 
 Section 13.2 says a policy citation is checked by reading lines `line_start` to `line_end` of the
 file and confirming the quote appears in their joined text, with white space normalized. The
@@ -628,6 +628,11 @@ through the policy loader, so a loader bug cannot vouch for itself.
 
 Files (2): `evaluation/citations.py` and `evaluation/tests/test_citations.py`. Size: about 70
 lines.
+
+As built (about 90 lines), the check needs the quote, so it lives in `verify_citation`. A bare
+policy location passed to `verify_location` fails with "a policy location needs its quote"
+rather than passing unchecked. The test that every chunk verifies uses the loader only to list
+the chunks; the verifier itself reads the files directly.
 
 The step is done when tests show that every chunk the loader produces passes the check, that a
 quote that is not in the named lines fails with the lines it read, that a sentence split across
