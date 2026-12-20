@@ -171,7 +171,7 @@ must-not-ship hits.
   BM25 and vector search (both kept, for demonstration: Decision 33), the LLM judge and its
   calibration, and the final definition-of-done check. Lesson 7's other traps, Docling's CSV
   input and the hold-out cases are deferred (Decision 31). Every remaining step is planned in
-  `docs/steps_log.md`, up to Step 78.
+  `docs/steps_log.md`, up to Step 80.
 
 ## Current eval score
 

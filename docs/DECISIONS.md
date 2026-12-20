@@ -637,17 +637,17 @@ range (`practice.xlsx!exposures!A3:E3`).
 2026-12-20, after Step 58. You asked to skip everything before Step 70 and go on from there.
 That skips the rest of lesson 7's trap workbooks (Steps 59 to 67), and two of lesson 8's
 optional steps: the comparison of Docling's CSV input with the native loader (Step 68) and the
-hold-out cases (Step 69). Steps 70 to 77 need nothing from them: they build only on the eval, the
-reports, Step 56's `report` command, and each other. Step 75 would have judged vector search on
+hold-out cases (Step 69). Steps 70 to 79 need nothing from them: they build only on the eval, the
+reports, Step 56's `report` command, and each other. Step 77 would have judged vector search on
 the labeled policy cases KA-5 and X-5 (it was later skipped by Decision 33). Hold-out cases would
 have added cases the prompts were not tuned on, so without them that judgment would rest on two
-tuned cases. Step 78 checks section 22's list, which
+tuned cases. Step 80 checks section 22's list, which
 includes "every XLSX trap passes or fails explicitly as expected", so that item cannot pass
 while the traps are skipped. No reordering step is needed.
 
 **Resolution:** Steps 59 to 69 stay in the log as `not-started`, each with a note pointing here,
 and can be picked up later in any order (Steps 61 and 64 still wait on Decisions 27 and 26). Work
-goes on from Step 70. Step 78 reports the trap item, lesson 7's findings and the hold-out cases as
+goes on from Step 70. Step 80 reports the trap item, lesson 7's findings and the hold-out cases as
 deferred, not as passing, and the README's limitations say lesson 7 is incomplete. The trap
 harness from Step 58 stays in the suite with its one trap.
 
@@ -685,12 +685,13 @@ cached: one small call per live query.
 **Status:** resolved
 
 2026-12-20, after Step 71. Section 21 says to add `mistral-embed` vector search next to BM25 and
-"keep it only if the eval report shows a retrieval gain on labeled cases". Step 75 was planned to
-run that comparison and keep or drop the vector code. You asked to skip Step 75 and keep both
+"keep it only if the eval report shows a retrieval gain on labeled cases". Step 77 (numbered 75
+when you asked) was planned to run that comparison and keep or drop the vector code. You asked to
+skip it and keep both
 BM25 and vector search, for demonstration. This departs from the architecture, which is left as
 written (Decision 6).
 
-**Resolution:** Step 75 is skipped. Step 74 keeps all three retrieval settings (`bm25`,
+**Resolution:** Step 77 is skipped. Steps 74 to 76 keep all three retrieval settings (`bm25`,
 `vector`, `hybrid`), with `bm25` as the default, so the scripted eval and the recorded scores
 are unchanged. Each report records the retrieval it used, so a run of each setting can still be
 compared with `sheet-rag report` as a demonstration, without deciding anything. The README does

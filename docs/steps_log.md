@@ -92,11 +92,13 @@ or dropping tests.
 - [Step 71: The FAISS policy index](#step-71-the-faiss-policy-index) (done)
 - [Step 72: `sheet-rag index build`](#step-72-sheet-rag-index-build) (done)
 - [Step 73: Commit the built index](#step-73-commit-the-built-index) (done)
-- [Step 74: Vector search next to BM25](#step-74-vector-search-next-to-bm25) (not-started)
-- [Step 75: Keep or drop vector search](#step-75-keep-or-drop-vector-search) (not-started)
-- [Step 76: The LLM judge](#step-76-the-llm-judge) (not-started)
-- [Step 77: Calibrating the judge against your labels](#step-77-calibrating-the-judge-against-your-labels) (not-started)
-- [Step 78: Definition of done](#step-78-definition-of-done) (not-started)
+- [Step 74: Vector and hybrid ranking in the policy index](#step-74-vector-and-hybrid-ranking-in-the-policy-index) (not-started)
+- [Step 75: Async tool dispatch](#step-75-async-tool-dispatch) (not-started)
+- [Step 76: The `retrieval` setting, wired in and reported](#step-76-the-retrieval-setting-wired-in-and-reported) (not-started)
+- [Step 77: Keep or drop vector search](#step-77-keep-or-drop-vector-search) (not-started)
+- [Step 78: The LLM judge](#step-78-the-llm-judge) (not-started)
+- [Step 79: Calibrating the judge against your labels](#step-79-calibrating-the-judge-against-your-labels) (not-started)
+- [Step 80: Definition of done](#step-80-definition-of-done) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1858,32 +1860,76 @@ As built: `with-mistral uv run sheet-rag index build` embedded the 5 policy sent
 The step is done when the index is committed, the test passes offline, and changing one policy
 sentence in a copy makes it fail with the sentence's citation named. The gate must pass.
 
-## Step 74: Vector search next to BM25
+## Step 74: Vector and hybrid ranking in the policy index
 
 **Status:** not-started
 
-`search_policy` gains a vector ranking from the committed FAISS index (Steps 71 to 73),
-combined with BM25 by reciprocal rank fusion, behind a `retrieval` setting (`bm25`, `vector` or
-`hybrid`, default `bm25`). The fusion lives in its own module, `tools/fusion.py`, and the tool
-only chooses which ranking to call. The citations and the injection handling from lesson 4 do
-not change. The tool registry calls `search_policy` synchronously, but embedding a query is a
-network call. So either dispatch becomes async for that tool, or the run loop fetches the query
-vector before dispatch. If that pushes the step past five files, it is split. With the default
-`bm25`, the scripted eval and every offline test run exactly as today. All three settings stay
-available for demonstration (Decision 33), and the report records which one a run used, so a
-`bm25` run and a `hybrid` run can be compared with `sheet-rag report`.
+Step 74 was split in three (74 to 76) when its file list passed five, and the later steps were
+renumbered. This step adds the rankings without wiring them in. `tools/fusion.py` holds
+reciprocal rank fusion as a pure function over ranked chunk ids (constant k = 60, ties kept in
+first-seen order). `PolicyIndex` gains a `Retrieval` choice (`bm25`, `vector` or `hybrid`) and an
+optional `VectorSearch`: the FAISS index from Step 71, a minimum cosine similarity, and a query
+embedder, typed as an async callable from text to vector so the tools never import the Mistral
+client. A new async `find` dispatches on the choice. With `bm25` it returns exactly what `search`
+returns today. With `vector` it embeds the query and keeps the top chunks above the similarity.
+With `hybrid` it fuses the BM25 hits that clear their threshold with the vector hits. The
+evidence and citations are built the same way in every mode, so lesson 4's injection handling
+and the answer checks do not change. Choosing `vector` or `hybrid` without a `VectorSearch` is
+refused when the index is built.
 
 Files (4): `tools/fusion.py`, `tools/tests/test_fusion.py`, `tools/policy_search.py` and
-`config.py`. Size: about 220 lines.
+`tools/tests/test_policy_search_vector.py`. Size: about 260 lines.
 
-The step is done when tests with fixed vectors show the fused order, the `bm25` setting matching
-today's results exactly, and the report recording which retrieval was used. The gate must pass.
+The step is done when tests with fixed vectors and a fake embedder show the fused order, the
+vector threshold, `find` with `bm25` matching `search` on every case query, and a missing
+`VectorSearch` refused. The gate must pass.
 
-## Step 75: Keep or drop vector search
+## Step 75: Async tool dispatch
 
 **Status:** not-started
 
-Skipped by Decision 33: both BM25 and vector search are kept, for demonstration, so no eval
+Embedding a query is a network call, so the policy tool cannot stay synchronous. `run_tool`
+becomes async and awaits `PolicyIndex.find`, and the run loop awaits `run_tool`. The exposure
+lookup stays synchronous inside it. A failed embedding call raises the client's `ModelError`,
+which the run loop already turns into a `failed` answer, so no new failure path is added. With
+the default `bm25` nothing else changes: the whole suite and the scripted eval must give the same
+results as before.
+
+Files (3): `tools/registry.py`, `tools/tests/test_registry.py` and `harness/run.py`. Size: about
+60 lines changed.
+
+The step is done when the registry tests await `run_tool`, a test shows a `hybrid` index called
+through the registry, and the scripted eval still gives 11/11 on every stage in both formats. The
+gate must pass.
+
+## Step 76: The `retrieval` setting, wired in and reported
+
+**Status:** not-started
+
+Settings gain `retrieval` (default `bm25`) and `vector_min_similarity` (default 0.0, untuned:
+Decision 33 means no eval tunes it). `evaluation/runner.py` builds the policy index with a
+`VectorSearch` when the setting asks for one, loading the committed index from
+`<root>/indexes/policies/<model>/`. A stale index stops the run with Step 71's message. `cli.py`
+gives `ask` and `evaluate` a query embedder that calls `mistral-embed` through the client. Any
+setting other than `bm25` needs the key, also for the scripted eval, because queries are embedded
+live, and the key is checked first. `EvalSettings` records `retrieval` (old reports read as
+`bm25`), so `sheet-rag report` shows it when two runs differ. All three settings stay available
+for demonstration (Decision 33).
+
+Files (5): `config.py`, `contracts/models.py`, `evaluation/runner.py`, `cli.py` and
+`tests/test_cli.py`. Size: about 160 lines.
+
+The step is done when a test with the client on a mock transport runs the scripted eval with
+`hybrid`, embeds each policy query, and records `hybrid` in the report; a run with `hybrid` and
+no key stops before any work; and the default run records `bm25` with unchanged scores. One live
+`hybrid` eval is run and its report compared with a `bm25` report using `sheet-rag report`, as a
+demonstration only. The gate must pass.
+
+## Step 77: Keep or drop vector search
+
+**Status:** not-started
+
+Skipped by Decision 33 (this was Step 75 until Step 74 was split): both BM25 and vector search are kept, for demonstration, so no eval
 decides between them. The step is not planned to run.
 
 This step runs the live eval with `bm25` and with `hybrid`, and compares the two reports with
@@ -1897,7 +1943,7 @@ Files (2): `README.md` and `config.py` (only if the default changes). Size: abou
 The step is done when both reports are written, the decision is resolved with their counts,
 and the README states which retrieval the eval score uses.
 
-## Step 76: The LLM judge
+## Step 78: The LLM judge
 
 **Status:** not-started
 
@@ -1915,7 +1961,7 @@ The step is done when tests with a scripted model show a verdict parsed and reco
 malformed verdict recorded as an error and not a pass, and the stage counts unchanged with the
 judge on. A live test (marked `live`) judges one case. The gate must pass.
 
-## Step 77: Calibrating the judge against your labels
+## Step 79: Calibrating the judge against your labels
 
 **Status:** not-started
 
@@ -1934,7 +1980,7 @@ The step is done when tests with sample labels show agreement and the false-pass
 and each false pass listed, and the README says whether the judge is trusted, with the numbers.
 The gate must pass.
 
-## Step 78: Definition of done
+## Step 80: Definition of done
 
 **Status:** not-started
 
