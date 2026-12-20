@@ -1,10 +1,13 @@
 """Load validated tables into DuckDB (architecture §10).
 
-Every business row carries its provenance in separate columns. The business tables are
+Every business row carries its provenance in separate columns. For an XLSX row, `src_range`
+holds the cell range whatever its `src_status`, and `src_text` holds the cell values as a JSON
+array, so the location reads back exactly (Decision 28). The business tables are
 replaced as a whole inside one transaction, so a failed load leaves the previous data intact.
 All SQL is fixed text with parameters.
 """
 
+import json
 from datetime import datetime
 from pathlib import Path
 from typing import Final
@@ -16,7 +19,7 @@ from sheet_rag.ingest.validate import ValidatedTables
 
 PROVENANCE_DDL: Final = (
     "src_file VARCHAR NOT NULL, src_kind VARCHAR NOT NULL, src_line INTEGER, "
-    "src_sheet VARCHAR, src_range VARCHAR, src_text VARCHAR NOT NULL"
+    "src_sheet VARCHAR, src_range VARCHAR, src_text VARCHAR NOT NULL, src_status VARCHAR"
 )
 TABLE_DDL: Final[dict[str, str]] = {
     "exposures": (
@@ -33,10 +36,10 @@ RUNS_DDL: Final = (
     "report_path VARCHAR)"
 )
 INSERT_SQL: Final[dict[str, str]] = {
-    "exposures": "INSERT INTO exposures VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    "counterparties": "INSERT INTO counterparties VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    "snapshots": "INSERT INTO snapshots VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    "user_desks": "INSERT INTO user_desks VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    "exposures": "INSERT INTO exposures VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "counterparties": "INSERT INTO counterparties VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "snapshots": "INSERT INTO snapshots VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "user_desks": "INSERT INTO user_desks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
 }
 INSERT_RUN_SQL: Final = "INSERT INTO ingestion_runs VALUES (?, ?, ?, ?, ?)"
 RECREATE_SQL: Final[tuple[str, ...]] = tuple(
@@ -107,10 +110,17 @@ def _table_rows(tables: ValidatedTables) -> dict[str, list[list[Cell]]]:
 
 def _provenance(location: RowLocation) -> list[Cell]:
     if isinstance(location, CsvLocation):
-        return [location.file, "csv", location.line, None, None, location.raw_text]
+        return [location.file, "csv", location.line, None, None, location.raw_text, None]
     if isinstance(location, XlsxLocation):
-        cell_range = location.cell_range if location.provenance_status == "verified" else None
-        text = ",".join(location.cell_values)
-        return [location.file, "xlsx", None, location.sheet, cell_range, text]
+        cells = json.dumps(location.cell_values, ensure_ascii=False)
+        return [
+            location.file,
+            "xlsx",
+            None,
+            location.sheet,
+            location.cell_range,
+            cells,
+            location.provenance_status,
+        ]
     msg = f"unsupported row location {type(location).__name__}"
     raise TypeError(msg)

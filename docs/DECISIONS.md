@@ -36,6 +36,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 25: Keep `mistral-medium-3-5` although Mistral's documentation marks it deprecated](#decision-25-keep-mistral-medium-3-5-although-mistrals-documentation-marks-it-deprecated) (resolved)
 - [Decision 26: How to catch a formula with no cached value](#decision-26-how-to-catch-a-formula-with-no-cached-value) (unresolved)
 - [Decision 27: Blank rows inside a table split it in Docling](#decision-27-blank-rows-inside-a-table-split-it-in-docling) (unresolved)
+- [Decision 28: How the store keeps XLSX provenance](#decision-28-how-the-store-keeps-xlsx-provenance) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -555,3 +556,28 @@ This matters only for lesson 7's trap. `practice.xlsx` has no blank rows, so les
 without it.
 
 **Resolution:** None.
+
+## Decision 28: How the store keeps XLSX provenance
+
+**Status:** resolved
+
+2026-12-20, Step 46. This settles what Decision 16 left for lesson 6. The store wrote an XLSX
+row's cell range only once it was verified, and joined the cells with unescaped commas. A
+table-level row therefore had no range to give `XlsxLocation`, and a cell holding a comma could
+not be split back. The options:
+
+1. Add a `src_status` column (null for CSV rows). Always write `src_range` for XLSX rows, and
+   write the cell values to `src_text` as a JSON array.
+2. Keep section 10's six columns, and pack the status and cells into `src_text` as a JSON
+   object.
+3. Escape commas in the joined text, and work out the status from the loader's version.
+
+Option 1 adds a seventh provenance column to section 10's list, so it departs from the
+architecture. Each column still holds one plain fact, and the CSV rows are unchanged apart from
+a null status.
+
+**Resolution:** Option 1. Every business table has `src_status`. An XLSX row stores its range
+whatever its status, and stores its cells as a JSON array (non-ASCII kept as is). Step 47 reads
+the new column back into the citation. The cited quote is the cells joined with commas, as the
+CSV line would read; it is display text, never parsed back.
+

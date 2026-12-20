@@ -64,7 +64,7 @@ or dropping tests.
 - [Step 43: Docling findings](#step-43-docling-findings) (done)
 - [Step 44: The Docling reader](#step-44-the-docling-reader) (done)
 - [Step 45: The XLSX loader](#step-45-the-xlsx-loader) (done)
-- [Step 46: XLSX rows in the store](#step-46-xlsx-rows-in-the-store) (not-started)
+- [Step 46: XLSX rows in the store](#step-46-xlsx-rows-in-the-store) (done)
 - [Step 47: XLSX citations rebuilt from the store](#step-47-xlsx-citations-rebuilt-from-the-store) (not-started)
 - [Step 48: Ingesting the workbook](#step-48-ingesting-the-workbook) (not-started)
 - [Step 49: The openpyxl citation check](#step-49-the-openpyxl-citation-check) (not-started)
@@ -1240,7 +1240,7 @@ named, and the CSV loader's tests passing unchanged. The gate must pass.
 
 ## Step 46: XLSX rows in the store
 
-**Status:** not-started
+**Status:** done
 
 Decision 16 left two things for lesson 6. The store keeps a cell range only once it is
 verified, and it joins cell values with commas, so an `XlsxLocation` cannot be rebuilt from a
@@ -1253,6 +1253,8 @@ decision records. The tools keep selecting the six existing columns until Step 4
 Files (3): `ingest/store.py`, `ingest/tests/test_pipeline_and_store.py` and
 `tools/tests/test_exposures.py`, whose hand-written `INSERT` gains the new column. Size: about
 80 lines.
+
+As built: `PROVENANCE_DDL` gains `src_status VARCHAR` as the last column, and each `INSERT` gains one placeholder. `_provenance` writes `None` for a CSV row's status. For an XLSX row it writes the range, the cells as `json.dumps(cell_values, ensure_ascii=False)` and the status. This is Decision 28. The tools still select only the six earlier columns, so their behavior is unchanged.
 
 The step is done when a test stores an XLSX row whose cell holds a comma and reads back its
 range, status and cells (the JSON parses to the same list), CSV rows store unchanged with a null

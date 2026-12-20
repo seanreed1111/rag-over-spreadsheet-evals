@@ -139,7 +139,7 @@ def test_a_name_shared_by_two_counterparties_is_ambiguous(writable_db: Path) -> 
         connection.execute(
             "INSERT INTO counterparties VALUES "
             "('CP-009', 'Acme Corp', 'credit', 'data/counterparty_map.csv', 'csv', 9, "
-            "NULL, NULL, 'CP-009,Acme Corp,credit')"
+            "NULL, NULL, 'CP-009,Acme Corp,credit', NULL)"
         )
         result = _lookup(connection, "acme corp")
     assert result.reason is Reason.AMBIGUOUS_COUNTERPARTY
