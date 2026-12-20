@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     policy_top_k: Annotated[int, Field(ge=1)] = 3
     policy_min_score: float = 0.5
 
+    embed_model: Annotated[str, Field(min_length=1)] = "mistral-embed"  # Step 70
+    vector_index_dir: Path = Path("indexes/policies")  # committed, unlike artifacts/ (Decision 32)
+
+    def vector_index_folder(self) -> Path:
+        """Where the policy index built with `embed_model` is saved: one folder per model."""
+        return self.vector_index_dir / self.embed_model
+
     def run_limits(self) -> RunLimits:
         """The run loop's bounds, from these settings."""
         return RunLimits(

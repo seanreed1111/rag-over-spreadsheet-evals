@@ -1,6 +1,6 @@
 """Command-line interface for sheet-rag.
 
-Commands (ingest, inspect, ask, evaluate, fixtures, report) are added lesson by lesson.
+Commands (ingest, inspect, ask, evaluate, fixtures, report, index) are added lesson by lesson.
 """
 
 import asyncio
@@ -14,7 +14,7 @@ import duckdb
 import typer
 from pydantic import SecretStr
 
-from sheet_rag.commands import fixtures, inspection, report
+from sheet_rag.commands import fixtures, index, inspection, report
 from sheet_rag.config import Settings
 from sheet_rag.contracts.models import (
     Case,
@@ -62,6 +62,7 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(fixtures.app, name="fixtures")
+app.add_typer(index.app, name="index")
 app.command()(inspection.inspect)
 app.command()(report.report)
 

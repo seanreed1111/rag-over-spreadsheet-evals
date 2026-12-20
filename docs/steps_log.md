@@ -90,7 +90,7 @@ or dropping tests.
 - [Step 69: Hold-out cases](#step-69-hold-out-cases) (not-started)
 - [Step 70: The embeddings call in the Mistral client](#step-70-the-embeddings-call-in-the-mistral-client) (done)
 - [Step 71: The FAISS policy index](#step-71-the-faiss-policy-index) (done)
-- [Step 72: `sheet-rag index build`](#step-72-sheet-rag-index-build) (not-started)
+- [Step 72: `sheet-rag index build`](#step-72-sheet-rag-index-build) (done)
 - [Step 73: Commit the built index](#step-73-commit-the-built-index) (not-started)
 - [Step 74: Vector search next to BM25](#step-74-vector-search-next-to-bm25) (not-started)
 - [Step 75: Keep or drop vector search](#step-75-keep-or-drop-vector-search) (not-started)
@@ -1821,7 +1821,7 @@ three reasons with a clear error. The gate must pass, with ty strict on the FAIS
 
 ## Step 72: `sheet-rag index build`
 
-**Status:** not-started
+**Status:** done
 
 A command that builds the policy index: `commands/index.py` loads the policy chunks the manifest
 names and embeds them in one call through Step 70's `embed`. It writes Step 71's two files to
@@ -1832,6 +1832,8 @@ gain `embed_model` (`mistral-embed`) and `vector_index_dir` (`indexes/policies`)
 
 Files (4): `commands/index.py`, `commands/tests/test_index.py`, `cli.py` and `config.py`. Size:
 about 200 lines.
+
+As built: `commands/index.py` is a Typer sub-app registered as `sheet-rag index`. `build` calls `require_mistral_key()` first, loads the manifest's policy sentences (`policy_chunks`), embeds them in one call through `build_index` (which takes any `Embedder`, so tests use the client on a mock transport) and saves to `Settings.vector_index_folder()`, that is `vector_index_dir/embed_model`. `check` reads the sidecar and uses Step 71's `stale_reason`, with no API call; a stale or missing index exits 1 and names the rebuild command. Both take `--sources` and `--index-dir`. Six tests cover one embed call with every sentence, no work without the key, a current index, a changed sentence named by chunk id, a missing index, and another model.
 
 The step is done when tests with a fake client show the index built from every chunk in one
 call and saved, `check` reporting current and stale indexes (exit 1 when stale), and `build`
