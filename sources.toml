@@ -1,0 +1,16 @@
+# Manifest for the CSV sample data (architecture §8.1). Paths are relative to this file.
+
+[tables.exposures]
+file = "data/exposures.csv"
+
+[tables.counterparty_map]
+file = "data/counterparty_map.csv"
+
+[tables.snapshots]
+file = "data/snapshots.csv"
+
+[tables.user_desks]
+file = "data/user_desks.csv"
+
+[policies]
+dir = "data/policies"

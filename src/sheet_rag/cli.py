@@ -6,14 +6,27 @@ Commands (ingest, inspect, ask, evaluate, fixtures, report) are added lesson by 
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
+from uuid import uuid4
 
 import typer
 
 from sheet_rag.contracts.models import FormatRun, Request, SourceFormat
 from sheet_rag.evaluation.cases import load_cases
+from sheet_rag.evaluation.citations import verify_location
 from sheet_rag.evaluation.report import build_report, summarize, write_report
 from sheet_rag.evaluation.scoring import score_case
 from sheet_rag.harness.run import run_question
+from sheet_rag.ingest.pipeline import ingest as run_ingestion
+from sheet_rag.ingest.report import summarize_ingestion, write_ingestion_report
+from sheet_rag.ingest.store import IngestionRunRow, log_failed_run, store_tables
+from sheet_rag.sources.csv_loader import CsvFile, read_csv
+from sheet_rag.sources.detect import detect_format
+from sheet_rag.sources.errors import SourceError
+
+DEFAULT_SOURCES = Path("sources.toml")
+DEFAULT_XLSX_SOURCES = Path("sources.xlsx.toml")
+DEFAULT_DUCKDB = Path("artifacts/duckdb/sheet_rag.duckdb")
+DEFAULT_REPORTS = Path("artifacts/reports")
 
 app = typer.Typer(
     name="sheet-rag",
@@ -44,24 +57,79 @@ def main() -> None:
 
 
 @app.command()
+def ingest(
+    sources: Annotated[Path, typer.Option(help="Manifest to ingest.")] = DEFAULT_SOURCES,
+    duckdb_path: Annotated[Path, typer.Option(help="DuckDB file to load.")] = DEFAULT_DUCKDB,
+    reports_dir: Annotated[Path, typer.Option(help="Where reports are written.")] = DEFAULT_REPORTS,
+) -> None:
+    """Load and validate the sources, write the ingestion report and load DuckDB."""
+    result = run_ingestion(sources)
+    report_path = write_ingestion_report(result.report, reports_dir)
+    run = IngestionRunRow(
+        run_id=uuid4().hex,
+        started_at=result.report.created_at,
+        manifest=str(sources),
+        report_path=str(report_path),
+    )
+    typer.echo(summarize_ingestion(result.report))
+    typer.echo(f"report: {report_path}")
+    if result.tables is None:
+        log_failed_run(duckdb_path, run)
+        raise typer.Exit(code=1)
+    store_tables(duckdb_path, result.tables, run)
+    locations = result.tables.locations()
+    checks = [verify_location(location, sources.parent) for location in locations]
+    failures = [check for check in checks if not check.passed]
+    typer.echo(f"row locations verified: {len(checks) - len(failures)}/{len(checks)}")
+    for check in failures:
+        typer.echo(f"  not verified: {check.label}: {check.detail}")
+    typer.echo(f"duckdb: {duckdb_path}")
+    if failures:
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def inspect(
+    file: Annotated[Path, typer.Argument(help="Source file to inspect.")],
+    sheet: Annotated[str | None, typer.Option(help="XLSX sheet name.")] = None,
+) -> None:
+    """Show what the loader sees: for CSV, the header and every record with its line."""
+    try:
+        csv_file = _read_for_inspection(file, sheet)
+    except SourceError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(f"{file}: csv, {len(csv_file.records)} records")
+    typer.echo(f"  line 1 (header): {', '.join(csv_file.header)}")
+    for record in csv_file.records:
+        pairs = zip(csv_file.header, record.fields, strict=False)
+        typer.echo(f"  line {record.line}: " + " | ".join(f"{k}={v}" for k, v in pairs))
+    for line in csv_file.blank_lines:
+        typer.echo(f"  line {line}: blank (skipped)")
+
+
+@app.command()
 def evaluate(
     run_format: Annotated[
         FormatChoice, typer.Option("--format", help="Source format to evaluate.")
     ] = FormatChoice.CSV,
-    data_dir: Annotated[Path, typer.Option(help="Read-only sample data.")] = Path("data"),
-    evals_dir: Annotated[Path, typer.Option(help="Extra cases and expectations.")] = Path("evals"),
-    reports_dir: Annotated[Path, typer.Option(help="Where reports are written.")] = Path(
-        "artifacts/reports"
-    ),
+    root: Annotated[
+        Path, typer.Option(help="Project folder holding data/, evals/ and the manifests.")
+    ] = Path(),
+    reports_dir: Annotated[Path, typer.Option(help="Where reports are written.")] = DEFAULT_REPORTS,
 ) -> None:
     """Run every case, score each stage and write a JSON report per format."""
     cases = load_cases(
-        data_dir / "known_answers.csv",
-        evals_dir / "extra_cases.csv",
-        evals_dir / "case_expectations.csv",
+        root / "data/known_answers.csv",
+        root / "evals/extra_cases.csv",
+        root / "evals/case_expectations.csv",
     )
+    manifests: dict[SourceFormat, Path] = {
+        "csv": root / DEFAULT_SOURCES,
+        "xlsx": root / DEFAULT_XLSX_SOURCES,
+    }
     for source_format in _formats(run_format):
-        run = FormatRun(format=source_format)
+        run = _format_run(source_format, manifests[source_format])
         results = [
             score_case(
                 case,
@@ -72,8 +140,25 @@ def evaluate(
             for case in cases
         ]
         report = build_report(
-            run, results, project_root=Path.cwd(), dataset_dirs=[data_dir, evals_dir]
+            run, results, project_root=root, dataset_dirs=[root / "data", root / "evals"]
         )
         path = write_report(report, reports_dir)
         typer.echo(summarize(report))
         typer.echo(f"report: {path}")
+
+
+def _read_for_inspection(file: Path, sheet: str | None) -> CsvFile:
+    if detect_format(file) == "xlsx":
+        msg = f"{file}: XLSX inspection arrives with the Docling loader in lesson 6"
+        raise SourceError(msg)
+    if sheet is not None:
+        msg = "--sheet applies only to XLSX files"
+        raise SourceError(msg)
+    return read_csv(file, str(file))
+
+
+def _format_run(source_format: SourceFormat, manifest: Path) -> FormatRun:
+    if not manifest.is_file():
+        return FormatRun(format=source_format, manifest=str(manifest))
+    report = run_ingestion(manifest).report
+    return FormatRun(format=source_format, manifest=str(manifest), ingestion=report)

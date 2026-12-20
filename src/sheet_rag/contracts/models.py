@@ -361,15 +361,24 @@ class StageCount(Frozen):
 class IngestionReport(Frozen):
     """What ingesting one manifest found (§9.5)."""
 
+    created_at: datetime
     manifest: str
     detected_formats: dict[str, SourceFormat] = Field(default_factory=dict)
     docling_version: str | None = None
-    row_counts: dict[str, int] = Field(default_factory=dict)
+    rows_read: dict[str, int] = Field(default_factory=dict)  # data records read per table
+    rows_loaded: dict[str, int] = Field(default_factory=dict)  # rows kept after validation
     dropped_duplicates: list[RowLocation] = Field(default_factory=list)
+    blank_lines: list[str] = Field(default_factory=list)  # location labels of skipped lines
+    unit_conversions: list[str] = Field(default_factory=list)
     normalizations: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
     file_hashes: dict[str, str] = Field(default_factory=dict)
+
+    @property
+    def ok(self) -> bool:
+        """True when ingestion reported no errors."""
+        return not self.errors
 
 
 class FormatRun(Frozen):
@@ -382,7 +391,7 @@ class FormatRun(Frozen):
     @property
     def parse_ok(self) -> bool:
         """True when ingestion ran and reported no errors."""
-        return self.ingestion is not None and not self.ingestion.errors
+        return self.ingestion is not None and self.ingestion.ok
 
 
 class EvalReport(Frozen):

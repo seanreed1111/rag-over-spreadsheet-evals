@@ -14,6 +14,7 @@ changes status.
 
 - [Step 1: Project scaffold](#step-1-project-scaffold) (done)
 - [Step 2: Contracts and the eval loader](#step-2-contracts-and-the-eval-loader) (done)
+- [Step 3: Load and validate the CSVs](#step-3-load-and-validate-the-csvs) (done)
 <!-- toc:end -->
 
 <!--
@@ -94,3 +95,35 @@ instead: parse 0/11, route 0/11, retrieval 0/11, status 1/11, reason 0/11, value
 citations 5/11, citation_verified 5/11, schema_valid 11/11 and completed 1/11. Section 21 of the
 architecture was updated to match, with a dated note. Done on 2026-12-20. Decisions
 8 to 10 record what the code adds to section 7 and what the stub and the report leave out.
+
+## Step 3: Load and validate the CSVs
+
+**Status:** done
+
+This step is lesson 2. Add `sources.toml`, the manifest that maps each logical table to its file,
+and `sources/manifest.py` to parse it. Add `sources/detect.py`, which tells CSV from XLSX by
+the file's first bytes, rejects `.xls`, `.xlsm` and oversized files, and fails when the extension
+disagrees with the content. Add `sources/csv_loader.py`, which reads each record with its
+starting line number and raw text, checks the header against the declared columns, and skips
+blank lines but records them. Then build `ingest/`: the declared schemas that type every raw
+value (dates as ISO dates, amounts as `Decimal`, never floats); deduplication of
+`counterparty_map`, where an exact duplicate is dropped with its location and a conflicting one
+fails; the unit table that converts `USD_THOUSANDS` to USD; the snapshot checks; the DuckDB load
+with provenance columns; and the ingestion report. Add `evaluation/citations.py`, an independent
+check that re-reads each `CsvLocation` without the project's loaders. Finally, add the
+`sheet-rag ingest` and `sheet-rag inspect` commands, and make `sheet-rag evaluate` ingest each
+format's sources so that the `parse` stage is scored for real.
+
+The step is done when the ingestion report shows 4/4/2/2 rows read for exposures,
+counterparty_map, snapshots and user_desks, one duplicate dropped with its line number, and one
+unit conversion. Every loaded row's location must pass the independent check, and
+`sheet-rag inspect data/exposures.csv` must show lines and values. The gate must pass, and the
+README eval score and `docs/DECISIONS.md` must be updated.
+
+Done on 2026-12-20. `sheet-rag ingest` reads 4/4/2/2 rows and loads 4/3/2/2. It drops the
+duplicate at `data/counterparty_map.csv:3`, converts EXP-003 from 250 USD_THOUSANDS to
+250,000 USD, and verifies all 11 loaded row locations with the independent check.
+`sheet-rag inspect data/exposures.csv` lists each line and its values. With CSV ingestion working,
+`sheet-rag evaluate` now scores CSV `parse` at 11/11. The gate passes with 117 tests. Decisions 11
+to 13 record the report's read and loaded counts, the module and command layout, and what was
+deferred.

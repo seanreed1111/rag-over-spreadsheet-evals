@@ -19,6 +19,9 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 8: Contract details beyond section 7](#decision-8-contract-details-beyond-section-7) (resolved)
 - [Decision 9: What the lesson 1 stub reports](#decision-9-what-the-lesson-1-stub-reports) (resolved)
 - [Decision 10: Lesson 1 scope of the eval report](#decision-10-lesson-1-scope-of-the-eval-report) (resolved)
+- [Decision 11: Rows read and rows loaded in the ingestion report](#decision-11-rows-read-and-rows-loaded-in-the-ingestion-report) (resolved)
+- [Decision 12: Module and command layout for lesson 2](#decision-12-module-and-command-layout-for-lesson-2) (resolved)
+- [Decision 13: What lesson 2 leaves for later](#decision-13-what-lesson-2-leaves-for-later) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -190,3 +193,53 @@ model id (no model until lesson 5); retrieval settings and budgets (lessons 4 an
 must-not-ship checks (section 15.5, which needs the index and the section 13.1 rules); and
 parity (lesson 6). `citation_verified` passes only when nothing is cited and nothing is
 expected, because the independent verifier arrives in lesson 2.
+
+## Decision 11: Rows read and rows loaded in the ingestion report
+
+**Status:** resolved
+
+2026-12-20, Step 3. Lesson 2's exit check asks for "4/4/2/2 rows loaded, one duplicate dropped".
+`counterparty_map.csv` has 4 data rows, and one of them is an exact duplicate, so 4 rows can be
+read but only 3 can be kept.
+
+**Resolution:** `IngestionReport` records both `rows_read` (4/4/2/2) and `rows_loaded`
+(4/3/2/2), and the exit check is read as rows read. The report also gained `blank_lines`,
+`unit_conversions` and `created_at`, and the single `row_counts` field was replaced by the two
+counts.
+
+## Decision 12: Module and command layout for lesson 2
+
+**Status:** resolved
+
+2026-12-20, Step 3. Section 6's layout does not say where shared source errors or the step that
+runs a whole ingestion should live, or how `evaluate` finds its inputs.
+
+**Resolution:**
+
+- `sources/errors.py` holds `SourceError`, shared by the manifest, detection and the CSV loader.
+- `ingest/pipeline.py` runs one ingestion (manifest, detection, loading, validation) and returns
+  the report and the tables. Storing in DuckDB stays a separate step in `ingest/store.py`.
+- `ingest/report.py` writes the ingestion report JSON and its text summary.
+- `sheet-rag ingest` also runs the independent location check on every loaded row and prints
+  "row locations verified: n/m". It exits with code 1 on any ingestion error or failed check.
+- `sheet-rag evaluate` takes `--root` (the project folder with `data/`, `evals/` and the
+  manifests) in place of separate path options. It ingests each format's manifest to score
+  `parse`, but does not write DuckDB yet; lesson 3's tools will need that.
+- The DuckDB load replaces the business tables in one transaction. `ingestion_runs` keeps every
+  run, loaded or failed.
+
+## Decision 13: What lesson 2 leaves for later
+
+**Status:** resolved
+
+2026-12-20, Step 3. Section 9.5 and section 13.2 ask for more than lesson 2's exit check needs.
+
+**Resolution:** Deferred, each to the lesson that first needs it:
+
+- "Re-ingesting unchanged files is a no-op" (section 9.5). Every ingest reloads for now; the
+  file hashes needed for the no-op are already in the report.
+- The XLSX loader and its checks (lesson 6). An XLSX source gives an ingestion error that names
+  lesson 6.
+- The policy location check (lesson 4).
+- Using the verifier in the `citation_verified` stage. That needs the citations that arrive with
+  lesson 3, along with mapping logical locations such as `exposures:EXP-002` to file lines.
