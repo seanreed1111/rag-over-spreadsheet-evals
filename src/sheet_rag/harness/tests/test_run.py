@@ -36,9 +36,9 @@ def _route(counterparty: str, as_of: str = "2026-12-31") -> str:
     return json.dumps({"tool": "lookup_exposures", "args": args})
 
 
-def _explain(*cited: str) -> str:
+def _explain(*cited: str, explanation: str = "From the cited rows.") -> str:
     return json.dumps(
-        {"explanation": "From the cited rows.", "cited_source_ids": list(cited), "supported": True}
+        {"explanation": explanation, "cited_source_ids": list(cited), "supported": True}
     )
 
 
@@ -226,6 +226,46 @@ def test_a_draft_citing_outside_the_evidence_fails_validation(
 ) -> None:
     record = _run(connection, ScriptedModel([_route("Acme Corp"), _explain("EXP-004")]))
     assert record.answer.reason is Reason.VALIDATION_FAILED
+
+
+def test_an_explainer_that_reports_0_twice_for_ka_1_fails_validation(
+    connection: duckdb.DuckDBPyConnection,
+) -> None:
+    zero = _explain("EXP-002", explanation="Acme Corp's exposure is 0 USD.")
+    model = ScriptedModel([_route("Acme Corp"), zero, zero])
+    record = _run(connection, model)
+    assert record.answer.status is Status.FAILED
+    assert record.answer.reason is Reason.VALIDATION_FAILED
+    assert record.answer.explanation.startswith("rule 3: the explanation states a value of zero")
+    assert record.answer.value is None
+    assert record.model_calls == 3
+    assert record.schema_valid
+
+
+def test_an_uncomputed_number_is_repaired_once_with_the_rule(
+    connection: duckdb.DuckDBPyConnection,
+) -> None:
+    wrong = _explain("EXP-002", explanation="Acme Corp's exposure is 1.6 million USD.")
+    right = _explain("EXP-002", explanation="Acme Corp's exposure is 1,750,000 USD.")
+    model = ScriptedModel([_route("Acme Corp"), wrong, right])
+    record = _run(connection, model)
+    assert record.answer.status is Status.ANSWERED
+    assert record.answer.value == Decimal(1_750_000)
+    assert record.model_calls == 3
+    repair = model.calls[2].repair
+    assert isinstance(repair, Repair)
+    assert repair.previous_output == wrong
+    assert repair.error == "rule 2: the explanation states 1600000.0, which no tool computed"
+
+
+def test_a_policy_explanation_with_a_number_is_not_repaired(
+    connection: duckdb.DuckDBPyConnection, policy_index: PolicyIndex
+) -> None:
+    route = json.dumps({"tool": "search_policy", "args": {"query": "amounts stored in thousands"}})
+    draft = _explain("POL-001", explanation="Amounts in thousands are multiplied by 1,000.")
+    record = _ask_policy(connection, ScriptedModel([route, draft]), policy_index)
+    assert record.answer.status is Status.ANSWERED
+    assert record.model_calls == 2
 
 
 class _SlowModel:

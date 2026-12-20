@@ -16,6 +16,7 @@ from sheet_rag.contracts.models import (
     ToolResult,
 )
 from sheet_rag.harness.validate_answer import (
+    AnswerChecks,
     answer_for_unanswered_result,
     answer_from_result,
     failed,
@@ -25,6 +26,7 @@ from sheet_rag.tests.builders import csv_citation
 EXP_003_LINE = "EXP-003,CP-001,2026-12-31,250,USD_THOUSANDS"
 SNAP_LINE = "2026-12-31,SNAP-2026-12-31"
 STORED = {"EXP-002", "EXP-003", "SNAP-2026-12-31"}
+KA_1_QUESTION = "What was our total exposure to Acme Corp on 2026-12-31?"
 
 KA_1 = ToolResult(
     tool="lookup_exposures",
@@ -63,16 +65,15 @@ POLICY = ToolResult(
 )
 
 
-def _draft(*cited: str, supported: bool = True) -> DraftAnswer:
-    return DraftAnswer(
-        explanation="From the cited rows.", cited_source_ids=list(cited), supported=supported
-    )
+def _draft(
+    *cited: str, supported: bool = True, explanation: str = "From the cited rows."
+) -> DraftAnswer:
+    return DraftAnswer(explanation=explanation, cited_source_ids=list(cited), supported=supported)
 
 
 def _answer(result: ToolResult, draft: DraftAnswer, stored: set[str] = STORED) -> Answer:
-    return answer_from_result(
-        "run-1", result, draft, model="scripted", source_exists=stored.__contains__
-    )
+    checks = AnswerChecks(question=KA_1_QUESTION, source_exists=stored.__contains__)
+    return answer_from_result("run-1", result, draft, model="scripted", checks=checks)
 
 
 def test_ka_1_is_answered_with_the_computed_total_and_both_citations() -> None:
@@ -97,10 +98,18 @@ def test_ka_2_is_absent_with_no_value_and_cites_the_snapshot() -> None:
     assert [c.location_label for c in answer.citations] == ["data/snapshots.csv:3"]
 
 
-def test_a_draft_value_never_reaches_the_answer() -> None:
-    draft = DraftAnswer(explanation="The total is 0.", cited_source_ids=[], supported=True)
-    answer = _answer(KA_1, draft)
-    assert answer.value == Decimal(1_750_000)
+def test_the_explanation_may_restate_the_total_and_evidence_amounts() -> None:
+    explanation = "On 2026-12-31 it is 1.75 million USD, 250,000 of it from EXP-003."
+    answer = _answer(KA_1, _draft("EXP-003", explanation=explanation))
+    assert answer.status is Status.ANSWERED
+    assert answer.explanation == explanation
+
+
+def test_a_policy_explanation_is_not_number_checked() -> None:
+    explanation = "Amounts stored in thousands are multiplied by 1,000."
+    answer = _answer(POLICY, _draft("POL-001", explanation=explanation), {"POL-001"})
+    assert answer.status is Status.ANSWERED
+    assert answer.value is None
 
 
 def test_ka_4_unanswered_result_keeps_the_tool_reason() -> None:
@@ -129,10 +138,36 @@ def test_only_an_unanswered_result_skips_the_explainer() -> None:
             "rule 1: cited sources not in the evidence: EXP-004",
         ),
         (KA_1, _draft(), {"EXP-002"}, "rule 5: cited sources not in the store: EXP-003"),
+        (
+            KA_1,
+            _draft(explanation="The total is 0."),
+            STORED,
+            "rule 3: the explanation states a value of zero, but the computed total is 1750000",
+        ),
+        (
+            KA_1,
+            _draft(explanation="The total is 1.6 million USD."),
+            STORED,
+            "rule 2: the explanation states 1600000.0, which no tool computed",
+        ),
+        (
+            KA_2,
+            _draft(explanation="Globex's exposure is zero."),
+            STORED,
+            "rule 3: the explanation states a value of zero, but no total was computed",
+        ),
         (KA_1.model_copy(update={"total_usd": None}), _draft(), STORED, "has no total"),
         (KA_2.model_copy(update={"evidence": []}), _draft(), STORED, "answer contract"),
     ],
-    ids=["cited-outside-evidence", "source-missing", "no-total", "no-citation"],
+    ids=[
+        "cited-outside-evidence",
+        "source-missing",
+        "stated-zero",
+        "uncomputed-number",
+        "absent-stated-zero",
+        "no-total",
+        "no-citation",
+    ],
 )
 def test_a_broken_rule_fails_the_run_and_names_the_rule(
     result: ToolResult, draft: DraftAnswer, stored: set[str], detail: str

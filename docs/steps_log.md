@@ -42,7 +42,7 @@ or dropping tests.
 - [Step 21: One logical location per cited policy document](#step-21-one-logical-location-per-cited-policy-document) (done)
 - [Step 22: Evaluate with the real policy index](#step-22-evaluate-with-the-real-policy-index) (done)
 - [Step 23: Explanation number checks](#step-23-explanation-number-checks) (done)
-- [Step 24: Rules 2 and 3 in answer validation, with one repair](#step-24-rules-2-and-3-in-answer-validation-with-one-repair) (not-started)
+- [Step 24: Rules 2 and 3 in answer validation, with one repair](#step-24-rules-2-and-3-in-answer-validation-with-one-repair) (done)
 - [Step 25: Remove the policy stub and the registry's empty-index default](#step-25-remove-the-policy-stub-and-the-registrys-empty-index-default) (not-started)
 <!-- toc:end -->
 
@@ -722,7 +722,7 @@ must pass.
 
 ## Step 24: Rules 2 and 3 in answer validation, with one repair
 
-**Status:** not-started
+**Status:** done
 
 This step applies Step 23's checks to every exposure answer. `validate_answer.py` gets
 `explanation_problem(result, draft, question)`, which gives the first broken rule or `None`, and
@@ -735,6 +735,15 @@ breaks a rule, the answer is `failed` with `validation_failed` naming the rule, 
 
 Files (4): `harness/validate_answer.py`, `harness/run.py`,
 `harness/tests/test_validate_answer.py` and `harness/tests/test_run.py`. Size: about 140 lines.
+
+As built (5 files, about 190 lines), two changes came from the linter rather than the plan.
+`answer_from_result` would have had six parameters, so the question and the source check travel
+together as `AnswerChecks`, the things the section 13.1 rules check a draft against. And
+`_Run.answer` would have had seven returns, so each failure exception maps to its reason through
+one table. The fifth file is `tests/test_cli.py`: its must-not-ship test relied on the run
+letting an overstated total ("3,500,000") through, which the run now rejects. It now patches the
+run's number check to pass everything and shows that the eval's own check still stops the run,
+which is the case Decision 22 keeps the two parsers apart for.
 
 The step is done when tests show the lesson 4 exit check: a scripted explainer that reports 0
 for KA-1 twice gives `failed` with `validation_failed` and rule 3; one that says 1.6 million and

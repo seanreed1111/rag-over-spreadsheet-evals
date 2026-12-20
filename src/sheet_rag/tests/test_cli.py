@@ -85,6 +85,8 @@ def test_evaluate_both_formats(pytestconfig: pytest.Config, tmp_path: Path) -> N
 def test_evaluate_exits_1_on_a_must_not_ship_hit(
     pytestconfig: pytest.Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """With the run's number check broken, the eval's own check still stops the overstated total."""
+
     def overstating(case: Case) -> list[ScriptStep]:
         steps = scripts.script_for(case)
         if case.case_id != "KA-1":
@@ -93,6 +95,8 @@ def test_evaluate_exits_1_on_a_must_not_ship_hit(
         return [steps[0], json.dumps(draft)]
 
     monkeypatch.setattr("sheet_rag.cli.script_for", overstating)
+    for module in ("run", "validate_answer"):
+        monkeypatch.setattr(f"sheet_rag.harness.{module}.explanation_problem", lambda *_: None)
     args = ["evaluate", "--root", str(pytestconfig.rootpath), "--reports-dir", str(tmp_path)]
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 1, result.output

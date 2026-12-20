@@ -2,18 +2,28 @@
 
 Status, value, unit and citations always come from the tool result. The draft supplies only the
 explanation, the ids of the sources it relied on and, for policy answers, whether the passage
-answers the question. Lesson 3 applies rules 1, 4 and 5 of §13.1; the number and zero checks
-(rules 2 and 3) arrive with lesson 4. A failed check gives a `failed` answer with
-`validation_failed` that names the check, never a quietly corrected answer.
+answers the question. All five rules of §13.1 apply; rules 2 and 3, the number and zero checks
+on an exposure explanation, are in `explanation_numbers.py`. A failed check gives a `failed`
+answer with `validation_failed` that names the check, never a quietly corrected answer.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from pydantic import ValidationError
 
 from sheet_rag.contracts.models import Answer, DraftAnswer, Reason, Status, ToolResult
+from sheet_rag.harness.explanation_numbers import explanation_problems
 
 SourceCheck = Callable[[str], bool]
+
+
+@dataclass(frozen=True)
+class AnswerChecks:
+    """What the §13.1 rules check a draft against: the question asked and the stored sources."""
+
+    question: str  # rule 2: the dates an explanation may state
+    source_exists: SourceCheck  # rule 5
 
 
 def failed(run_id: str, reason: Reason, detail: str, model: str | None = None) -> Answer:
@@ -42,7 +52,7 @@ def answer_from_result(
     draft: DraftAnswer,
     *,
     model: str,
-    source_exists: SourceCheck,
+    checks: AnswerChecks,
 ) -> Answer:
     """The final answer for a `found` or `absent` result, after the §13.1 checks.
 
@@ -53,7 +63,7 @@ def answer_from_result(
         raise ValueError(msg)
     if result.tool == "search_policy" and not draft.supported:
         return unanswered(run_id, Reason.NO_SUPPORTING_PASSAGE, model)
-    problem = _check(result, draft, source_exists)
+    problem = _check(result, draft, checks)
     if problem is not None:
         return failed(run_id, Reason.VALIDATION_FAILED, problem, model)
     has_value = result.tool == "lookup_exposures" and result.finding == "found"
@@ -72,7 +82,22 @@ def answer_from_result(
         return failed(run_id, Reason.VALIDATION_FAILED, detail, model)
 
 
-def _check(result: ToolResult, draft: DraftAnswer, source_exists: SourceCheck) -> str | None:
+def explanation_problem(result: ToolResult, draft: DraftAnswer, question: str) -> str | None:
+    """Rules 2 and 3: every number and zero the explanation states that code did not compute.
+
+    Only exposure explanations are checked; a policy explanation restates its passage, numbers
+    included (KA-5's "1,000"). None when the explanation passes.
+    """
+    if result.tool != "lookup_exposures":
+        return None
+    amounts = [item.amount_usd for item in result.evidence if item.amount_usd is not None]
+    problems = explanation_problems(
+        draft.explanation, total=result.total_usd, amounts=amounts, question=question
+    )
+    return "; ".join(problems) or None
+
+
+def _check(result: ToolResult, draft: DraftAnswer, checks: AnswerChecks) -> str | None:
     """The first broken rule, described, or None when the draft and result pass."""
     evidence_ids = [evidence.source_id for evidence in result.evidence]
     not_in_evidence = sorted(set(draft.cited_source_ids) - set(evidence_ids))
@@ -80,10 +105,13 @@ def _check(result: ToolResult, draft: DraftAnswer, source_exists: SourceCheck) -
         return f"rule 1: cited sources not in the evidence: {', '.join(not_in_evidence)}"
     if result.tool == "lookup_exposures" and result.finding == "found" and result.total_usd is None:
         return "a found exposure result has no total"
+    numbers = explanation_problem(result, draft, checks.question)
+    if numbers is not None:
+        return numbers
     missing = [
         evidence.citation.source_id
         for evidence in result.evidence
-        if not source_exists(evidence.citation.source_id)
+        if not checks.source_exists(evidence.citation.source_id)
     ]
     if missing:
         return f"rule 5: cited sources not in the store: {', '.join(missing)}"
