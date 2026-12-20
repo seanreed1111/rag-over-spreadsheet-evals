@@ -98,8 +98,9 @@ or dropping tests.
 - [Step 77: Retrieval in `sheet-rag report`, and a demonstration run](#step-77-retrieval-in-sheet-rag-report-and-a-demonstration-run) (done)
 - [Step 78: Keep or drop vector search](#step-78-keep-or-drop-vector-search) (not-started)
 - [Step 79: The LLM judge](#step-79-the-llm-judge) (not-started)
-- [Step 80: Calibrating the judge against your labels](#step-80-calibrating-the-judge-against-your-labels) (not-started)
-- [Step 81: Definition of done](#step-81-definition-of-done) (not-started)
+- [Step 80: The judge in the eval](#step-80-the-judge-in-the-eval) (not-started)
+- [Step 81: Calibrating the judge against your labels](#step-81-calibrating-the-judge-against-your-labels) (not-started)
+- [Step 82: Definition of done](#step-82-definition-of-done) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1973,20 +1974,44 @@ and the README states which retrieval the eval score uses.
 **Status:** not-started
 
 Section 15.8: a judge for explanation quality only (clear, answers the question, makes no claims
-beyond the evidence), never for numbers, statuses or citations. `evaluation/judge.py` sends a
-rubric prompt with the question, the answer's explanation and its cited quotes to the same
-Mistral client. It returns a typed verdict (`pass`/`fail` with a reason), parsed with Pydantic.
-The judge is off by default (`evaluate --judge`), and its verdicts are written to the report
-beside each case, apart from the stages, so it can never change a stage score.
+beyond the evidence), never for numbers, statuses or citations. Step 79 was split in two when
+its file list passed five: this step builds the judge, Step 80 runs it in the eval. The client
+gains a public `chat(messages, response_format)`, which `route` and `explain` now go through,
+so the judge can send its own prompt and schema without the client knowing about judging.
+`evaluation/judge.py` builds a rubric prompt from the question, the answer's explanation and its
+cited quotes (each in an escaped `<document>` block, under the same preamble as the explainer, so
+an instruction in a quote is data). It parses the reply into a `JudgeVerdict` (`pass` or `fail`
+with a reason). A malformed reply or a failed call becomes a `JudgeResult` with an error, never
+a pass. An answer with no explanation, such as `failed`, is not judged. The verdict models live
+in the contracts, because Step 80 writes them into the report.
 
-Files (4): `evaluation/judge.py`, `evaluation/tests/test_judge.py`, `evaluation/runner.py` and
-`cli.py`. Size: about 240 lines.
+Files (5): `model/client.py`, `model/tests/test_client.py`, `contracts/models.py`,
+`evaluation/judge.py` and `evaluation/tests/test_judge.py`. Size: about 260 lines.
 
-The step is done when tests with a scripted model show a verdict parsed and recorded, a
-malformed verdict recorded as an error and not a pass, and the stage counts unchanged with the
-judge on. A live test (marked `live`) judges one case. The gate must pass.
+The step is done when tests with a fake chat model show a verdict parsed, a malformed verdict
+and a failed call each recorded as an error and not a pass, the quotes escaped in the prompt,
+and a failed answer not judged. A live test (marked `live`) judges one answer. The gate must
+pass.
 
-## Step 80: Calibrating the judge against your labels
+## Step 80: The judge in the eval
+
+**Status:** not-started
+
+`evaluate --judge` judges each case's answer after it is scored and writes the `JudgeResult`
+beside the case in the report, apart from the stages, so it can never change a stage score.
+`run_and_score` takes an optional judge. The judge always calls Mistral, so `--judge` needs the
+key even with the case scripts, and the key is checked first. `summarize` adds a line such as
+"judge: 8 pass, 1 fail, 0 errors, 2 not judged" when a run was judged.
+
+Files (5): `evaluation/runner.py`, `cli.py`, `tests/test_cli.py`, `evaluation/report.py` and
+`evaluation/tests/test_report.py`. Size: about 140 lines.
+
+The step is done when a test with the client on a mock transport shows verdicts recorded per
+case and the stage counts unchanged with the judge on, `--judge` without the key stops before
+any work, and the summary line counts each outcome. One live judged run is recorded in the
+README. The gate must pass.
+
+## Step 81: Calibrating the judge against your labels
 
 **Status:** not-started
 
@@ -2005,7 +2030,7 @@ The step is done when tests with sample labels show agreement and the false-pass
 and each false pass listed, and the README says whether the judge is trusted, with the numbers.
 The gate must pass.
 
-## Step 81: Definition of done
+## Step 82: Definition of done
 
 **Status:** not-started
 

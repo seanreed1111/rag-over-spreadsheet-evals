@@ -185,7 +185,7 @@ must-not-ship hits.
   reached the model only because the vector ranking let it in.
 - **Not yet:** the LLM judge and its calibration, and the final definition-of-done check.
   Lesson 7's other traps, Docling's CSV input and the hold-out cases are deferred (Decision 31).
-  Every remaining step is planned in `docs/steps_log.md`, up to Step 81.
+  Every remaining step is planned in `docs/steps_log.md`, up to Step 82.
 
 ## Current eval score
 
