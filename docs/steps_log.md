@@ -41,7 +41,7 @@ or dropping tests.
 - [Step 20: Verify policy citations independently](#step-20-verify-policy-citations-independently) (done)
 - [Step 21: One logical location per cited policy document](#step-21-one-logical-location-per-cited-policy-document) (done)
 - [Step 22: Evaluate with the real policy index](#step-22-evaluate-with-the-real-policy-index) (done)
-- [Step 23: Explanation number checks](#step-23-explanation-number-checks) (not-started)
+- [Step 23: Explanation number checks](#step-23-explanation-number-checks) (done)
 - [Step 24: Rules 2 and 3 in answer validation, with one repair](#step-24-rules-2-and-3-in-answer-validation-with-one-repair) (not-started)
 - [Step 25: Remove the policy stub and the registry's empty-index default](#step-25-remove-the-policy-stub-and-the-registrys-empty-index-default) (not-started)
 <!-- toc:end -->
@@ -695,7 +695,7 @@ empty-index defaults once every caller passes the real index.
 
 ## Step 23: Explanation number checks
 
-**Status:** not-started
+**Status:** done
 
 This step adds the checks behind section 13.1 rules 2 and 3 as a module of their own,
 `harness/explanation_numbers.py`, with no knowledge of the run loop. It finds the numbers in an
@@ -709,6 +709,10 @@ answer is not a value of 0. The run gets its own parser rather than sharing the 
 
 Files (2): `harness/explanation_numbers.py` and `harness/tests/test_explanation_numbers.py`.
 Size: about 150 lines.
+
+As built (about 190 lines, most of them parametrized test cases), the module has one entry
+point, `explanation_problems`, which returns every broken rule, each prefixed with its rule, so a
+repair message can name them all. A `0` is reported once, under rule 3, not again under rule 2.
 
 The step is done when tests show that the KA-1, KA-2, X-1 and X-2 scripted explanations pass,
 that the three formats of 1,750,000 are allowed, that `1.6 million`, an undated `0`, the word
