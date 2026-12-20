@@ -47,7 +47,7 @@ or dropping tests.
 - [Step 26: The run loop takes the policy index explicitly](#step-26-the-run-loop-takes-the-policy-index-explicitly) (done)
 - [Step 27: Remove `NO_POLICIES`](#step-27-remove-no_policies) (done)
 - [Step 28: Verify the Mistral API before coding](#step-28-verify-the-mistral-api-before-coding) (done)
-- [Step 29: Settings and the Mistral key](#step-29-settings-and-the-mistral-key) (not-started)
+- [Step 29: Settings and the Mistral key](#step-29-settings-and-the-mistral-key) (done)
 - [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (not-started)
 - [Step 31: The retry policy](#step-31-the-retry-policy) (not-started)
 - [Step 32: The Mistral client](#step-32-the-mistral-client) (not-started)
@@ -851,7 +851,7 @@ not documented with what the client will do instead.
 
 ## Step 29: Settings and the Mistral key
 
-**Status:** not-started
+**Status:** done
 
 This step adds the project's configuration in two modules, following the `with-mistral` wrapper
 setup in `agent-setup/skills/running-commands-with-the-mistral-api-key` rather than section 18's
@@ -870,6 +870,8 @@ from `with-mistral`, and its header says no `.env` file is read.
 
 Files (5): `config.py`, `mistral_settings.py`, `tests/test_config.py`,
 `tests/test_mistral_settings.py` and `.env.example`. Size: about 200 lines.
+
+As built (5 files, about 210 lines), as planned. `config.py` imports `RunLimits` from the run loop, so the budgets have one definition; nothing in the harness imports the settings, so there is no cycle.
 
 The step is done when tests show the defaults and the `SHEET_RAG_*` overrides; that a fake key
 containing `FAKEFAKEFAKE`, set with `monkeypatch.setenv`, is returned as a `SecretStr` that prints
