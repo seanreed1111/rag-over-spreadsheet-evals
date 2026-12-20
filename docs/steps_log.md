@@ -25,6 +25,9 @@ or dropping tests.
 - [Step 4: Citations from stored provenance](#step-4-citations-from-stored-provenance) (done)
 - [Step 5: The `lookup_exposures` tool](#step-5-the-lookup_exposures-tool) (done)
 - [Step 6: Model interface and the scripted model](#step-6-model-interface-and-the-scripted-model) (done)
+- [Step 7: The tool registry](#step-7-the-tool-registry) (not-started)
+- [Step 8: Answer validation](#step-8-answer-validation) (not-started)
+- [Step 9: The run loop](#step-9-the-run-loop) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -222,14 +225,89 @@ The step is done when tests show that the scripted model returns its outputs in 
 its scripted timeout as the interface's timeout error, records each call with its kind and
 inputs, and raises a clear error when its script is exhausted. The gate must pass.
 
+## Step 7: The tool registry
+
+**Status:** not-started
+
+Section 11 says tools are registered in an allowlist, `tools/registry.py`. This step adds it.
+`run_tool` takes a validated `LookupExposuresCall` or `SearchPolicyCall`, the caller's read-only
+DuckDB connection and the user id, and dispatches to the matching tool. `search_policy` is in the
+allowlist but has no tool until lesson 4, so calling it raises `ToolUnavailableError` naming the
+lesson instead of guessing. The registry also answers rule 5 of section 13.1: `source_exists`
+says whether a source id exists in the tables the tools cite (`exposures.row_id`,
+`snapshots.snapshot_id`), so answer validation can check every citation's source without knowing
+the schema. A `none` call is not a tool and never reaches the registry; the run loop handles it.
+
+Files (2): `tools/registry.py` and `tools/tests/test_registry.py`. Estimated size: about 120
+lines.
+
+The step is done when tests show that a `lookup_exposures` call returns the same result as calling
+the tool directly (KA-1), that the user id is passed through (KA-4 is denied for `sean`), that a
+`search_policy` call raises `ToolUnavailableError`, and that `source_exists` is true for EXP-002
+and SNAP-2026-12-31 and false for an unknown id. The gate must pass.
+
+## Step 8: Answer validation
+
+**Status:** not-started
+
+This step adds `harness/validate_answer.py`, which turns a tool result and the explainer's draft
+into the final `Answer`, following section 12.3 and the lesson 3 rules of section 13.1. Status,
+value, unit and citations come from the tool result, never from the draft: `found` becomes
+`answered` with `total_usd` in USD, `absent` becomes `absent`, and the citations are the
+evidence citations in order. The draft supplies only the explanation. The checks:
+`cited_source_ids` must be a subset of the evidence source ids (rule 1), every citation's source
+must exist (rule 5, through the registry's `source_exists`), and an `answered` or `absent` answer
+must carry a citation (rule 4, also enforced by the `Answer` model). A failed check gives
+`failed` with `validation_failed` and names the check in the explanation. A tool result of
+`unanswered` becomes an `unanswered` answer with the tool's reason and no explainer call. For a
+policy result, `supported = false` gives `unanswered`, `no_supporting_passage`. The number and
+zero checks of rules 2 and 3 belong to lesson 4 and are not in this step.
+
+Files (2): `harness/validate_answer.py` and `harness/tests/test_validate_answer.py`. Estimated
+size: about 250 lines.
+
+The step is done when tests show the KA-1 answer (1,750,000 USD, citing EXP-002 and EXP-003),
+the KA-2 absent answer citing the snapshot, the KA-4 unanswered answer with `access_denied`, a
+draft citing a source not in the evidence rejected as `validation_failed`, a citation whose
+source does not exist rejected, and an unsupported policy draft giving `no_supporting_passage`.
+The gate must pass.
+
+## Step 9: The run loop
+
+**Status:** not-started
+
+This step replaces the lesson 1 stub in `harness/run.py` with the run loop of section 12.3.
+`run_question` becomes async and takes the request, a `ChatModel` and the read-only DuckDB
+connection. It asks the model to route, validates the output as a `ToolCall`, re-asks once with
+the validation error if it is invalid, and then either answers `unanswered`, `no_tool_applies`
+for a `none` call, or runs the tool through the registry. A tool result of `unanswered` is
+answered without calling the explainer. Otherwise it asks the model to explain, validates the
+`DraftAnswer` the same way, and builds the answer with Step 8. The bounds of section 12.2 apply:
+at most 4 model calls and 1 repair per output, and 60 seconds for the whole run. Running out
+gives `failed` with `budget_exceeded`, a model timeout gives `model_timeout`, another model error
+gives `model_error`, and invalid output after the repair gives `invalid_model_output`. The
+`RunRecord` keeps the tool call, the tool result, the model call count, `schema_valid` and the
+latency. Keeping every raw model output for replay is the trace's job, in lesson 5.
+
+The CLI's `evaluate` now loads each format's validated tables into a temporary DuckDB file and
+passes a scripted model with an empty script, so every run still fails with `model_error` and the
+scores do not change. Per-case scripts come in a later step.
+
+Files (4): `harness/run.py`, `harness/tests/test_run.py`, `cli.py` and `tests/test_cli.py`.
+Estimated size: about 450 lines. If it grows past 500, the parsing of model output with its one
+repair moves into its own module and step.
+
+The step is done when tests with scripted models show that KA-1, KA-2, KA-3, KA-4, X-1, X-2, X-3
+and X-4 end with the expected status, reason, value and citations; that a scripted timeout gives
+`model_timeout` (KA-6); that invalid output is repaired once and then fails as
+`invalid_model_output`; that the call budget gives `budget_exceeded`; and that `sheet-rag
+evaluate` reports the same counts as before. The gate must pass.
+
 After these three steps, lesson 3 still needs:
 
-- the tool registry, the allowlist that dispatches a validated tool call;
-- answer validation, the section 13.1 checks that turn a tool result and a draft into the final
-  `Answer`;
-- the run loop in `harness/run.py`, replacing the lesson 1 stub; the CLI will pass a scripted
-  model with an empty script, so the scores do not change yet;
-- per-case scripts, together with the `citation_verified` stage using the independent check;
+- per-case scripts for the eval, so `sheet-rag evaluate` runs the scripted model case by case,
+  together with the `citation_verified` stage using the independent check, and a decision on how
+  a format whose ingestion failed is run;
 - the must-not-ship checks;
 - the BDD answer-contract scenarios.
 
