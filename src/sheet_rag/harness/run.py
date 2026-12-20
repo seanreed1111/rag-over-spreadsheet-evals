@@ -3,7 +3,7 @@
 The model routes the request, code runs the chosen tool, the model explains the result, and code
 builds the answer. Every model output is validated; invalid output gets one re-ask with the
 validation error. The bounds of §12.2 apply to the whole run. A tool's own exceptions (a database
-error, bad stored provenance, a tool not built yet) are not model failures and are raised.
+error, bad stored provenance) are not model failures and are raised.
 """
 
 import asyncio

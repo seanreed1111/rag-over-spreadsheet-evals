@@ -26,6 +26,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 15: Do the bookkeeping files count toward the 5-file limit?](#decision-15-do-the-bookkeeping-files-count-toward-the-5-file-limit) (resolved)
 - [Decision 16: XLSX provenance waits for lesson 6](#decision-16-xlsx-provenance-waits-for-lesson-6) (resolved)
 - [Decision 17: An async model interface with a repair argument](#decision-17-an-async-model-interface-with-a-repair-argument) (resolved)
+- [Decision 18: How to run the eval for a format whose ingestion failed](#decision-18-how-to-run-the-eval-for-a-format-whose-ingestion-failed) (unresolved)
 <!-- toc:end -->
 
 <!--
@@ -326,3 +327,34 @@ carrying the rejected output and the error. This keeps the interface stable when
 adds repairs. Tests call the scripted model with `asyncio.run`, so no new test dependency is
 needed. A call past the end of a script raises `ScriptExhaustedError`, a `ModelError`, so the
 CLI's empty script still fails every run with `model_error` and the scores do not change.
+
+## Decision 18: How to run the eval for a format whose ingestion failed
+
+**Status:** unresolved
+
+2026-12-20, found while building Step 9. `sheet-rag evaluate --format both` runs all 11 cases
+once per format. For each format it first ingests that format's manifest, and the cases then
+query the tables that ingestion produced. XLSX has no manifest (`sources.xlsx.toml`) until
+lesson 6, so XLSX ingestion produces no tables, and `parse` is scored 0/11. The cases still run,
+because every stage must be scored for every case.
+
+Today this is harmless: the model script is empty, so every run fails at the routing call before
+any tool runs. Once the eval gives each case its real script, the scripted model will route
+KA-1 to `lookup_exposures`, and the tool will query `exposures` in an empty in-memory database.
+DuckDB raises "table does not exist", and since the run loop raises tool errors rather than
+hiding them, the whole `evaluate` command would crash on the first XLSX case. The options:
+
+1. Do not run the cases for a format whose ingestion failed. Each case gets a `failed` answer
+   saying ingestion failed, and every stage after `parse` fails as "not reached". The report
+   still has all 11 cases with their counts. This is honest: nothing was loaded, so nothing was
+   answered.
+2. Create the business tables empty, so the tools run and return `unknown_user` or
+   `unknown_counterparty`. The XLSX report would then show answers that look like data findings
+   but only reflect a load that never happened.
+3. Have the run loop turn any tool error into a `failed` answer. There is no reason in section
+   7.1 for this, so the contract would need a new one (such as `tool_error`), and real bugs in
+   a tool would be scored instead of surfacing.
+
+Option 1 is recommended.
+
+**Resolution:** None

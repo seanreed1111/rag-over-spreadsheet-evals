@@ -28,6 +28,7 @@ or dropping tests.
 - [Step 7: The tool registry](#step-7-the-tool-registry) (done)
 - [Step 8: Answer validation](#step-8-answer-validation) (done)
 - [Step 9: The run loop](#step-9-the-run-loop) (done)
+- [Step 10: Stub out `search_policy`](#step-10-stub-out-search_policy) (done)
 <!-- toc:end -->
 
 <!--
@@ -316,13 +317,33 @@ and X-4 end with the expected status, reason, value and citations; that a script
 `invalid_model_output`; that the call budget gives `budget_exceeded`; and that `sheet-rag
 evaluate` reports the same counts as before. The gate must pass.
 
-After these three steps, lesson 3 still needs:
+## Step 10: Stub out `search_policy`
+
+**Status:** done
+
+Until now a `search_policy` call raised `ToolUnavailableError`, so once the eval runs real
+per-case scripts, KA-5 and X-5 would crash the eval instead of scoring. This step adds
+`tools/policy_search.py` with a stub `search_policy(args)` that returns what section 11.2 says
+the real tool returns when no passage scores above the threshold: `unanswered` with
+`no_supporting_passage` and no evidence. With no policy index yet, that is the honest result for
+every query. The registry dispatches to it, and `ToolUnavailableError` is removed because nothing
+raises it any more. Lesson 4 replaces the stub's body with BM25 over sentence chunks, keeping the
+signature.
+
+Files (5): `tools/policy_search.py`, `tools/tests/test_policy_search.py`, `tools/registry.py`,
+`tools/tests/test_registry.py` and `harness/run.py` (one docstring line). Estimated size: about
+60 lines.
+
+The step is done when tests show that the stub returns `unanswered`, `no_supporting_passage`
+with no evidence, and that a `search_policy` call through the registry gets that result. The gate
+must pass.
+
+After these steps, lesson 3 still needs:
 
 - per-case scripts for the eval, so `sheet-rag evaluate` runs the scripted model case by case,
-  together with the `citation_verified` stage using the independent check. It needs two
-  decisions: how a format whose ingestion failed is run (its tool calls would hit an empty
-  database), and what KA-5 and X-5 do while `search_policy` raises `ToolUnavailableError` until
-  lesson 4;
+  together with the `citation_verified` stage using the independent check. It needs a decision
+  on how a format whose ingestion failed is run (its tool calls would hit an empty
+  database; Decision 18);
 - the must-not-ship checks;
 - the BDD answer-contract scenarios.
 

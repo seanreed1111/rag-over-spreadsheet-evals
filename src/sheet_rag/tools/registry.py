@@ -13,15 +13,12 @@ import duckdb
 
 from sheet_rag.contracts.models import LookupExposuresCall, SearchPolicyCall, ToolResult
 from sheet_rag.tools.exposures import lookup_exposures
+from sheet_rag.tools.policy_search import search_policy
 
 SOURCE_EXISTS_SQL: Final = (
     "SELECT EXISTS (SELECT 1 FROM exposures WHERE row_id = $source_id) "
     "OR EXISTS (SELECT 1 FROM snapshots WHERE snapshot_id = $source_id)"
 )
-
-
-class ToolUnavailableError(Exception):
-    """A tool in the allowlist whose implementation arrives in a later lesson."""
 
 
 def run_tool(
@@ -32,8 +29,7 @@ def run_tool(
     """Run the tool the call names, as `user_id`."""
     if isinstance(call, LookupExposuresCall):
         return lookup_exposures(connection, call.args, user_id)
-    msg = f"{call.tool} arrives in lesson 4"
-    raise ToolUnavailableError(msg)
+    return search_policy(call.args)
 
 
 def source_exists(connection: duckdb.DuckDBPyConnection, source_id: str) -> bool:
