@@ -33,7 +33,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 22: Whether answer validation shares the eval's number checker](#decision-22-whether-answer-validation-shares-the-evals-number-checker) (resolved)
 - [Decision 23: How the project gets the Mistral key](#decision-23-how-the-project-gets-the-mistral-key) (resolved)
 - [Decision 24: Which structured-output mode the client asks for](#decision-24-which-structured-output-mode-the-client-asks-for) (resolved)
-- [Decision 25: Keep `mistral-medium-3-5` although Mistral's documentation marks it deprecated](#decision-25-keep-mistral-medium-3-5-although-mistrals-documentation-marks-it-deprecated) (unresolved)
+- [Decision 25: Keep `mistral-medium-3-5` although Mistral's documentation marks it deprecated](#decision-25-keep-mistral-medium-3-5-although-mistrals-documentation-marks-it-deprecated) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -493,7 +493,7 @@ validates every reply with Pydantic, and a reply that fails gets the usual repai
 
 ## Decision 25: Keep `mistral-medium-3-5` although Mistral's documentation marks it deprecated
 
-**Status:** unresolved
+**Status:** resolved
 
 2026-12-20, from Step 28's findings. The architecture names `mistral-medium-3-5`. Mistral's
 model page says it has been deprecated since 2026-10-31, will retire on 2027-04-30, and that new
@@ -509,4 +509,5 @@ and serves it as an alias of `mistral-medium-latest`. The options:
 The model is a setting (`SHEET_RAG_MODEL`), so any choice is a one-line change, and lesson 5
 goes ahead with option 1 meanwhile.
 
-**Resolution:** None.
+**Resolution:** Option 1, chosen by you on 2026-12-20: keep `mistral-medium-3-5` as the
+default. It must be switched before it retires on 2027-04-30..
