@@ -37,6 +37,7 @@ from sheet_rag.evaluation.runner import (
 )
 from sheet_rag.evaluation.scoring import score_not_run
 from sheet_rag.evaluation.scripts import script_for
+from sheet_rag.evaluation.xlsx_fixtures import build_missing
 from sheet_rag.harness.run import run_question
 from sheet_rag.harness.trace import trace_for, write_raw_outputs, write_trace
 from sheet_rag.ingest.pipeline import ingest as run_ingestion
@@ -92,6 +93,7 @@ def ingest(
     reports_dir: Annotated[Path, typer.Option(help="Where reports are written.")] = DEFAULT_REPORTS,
 ) -> None:
     """Load and validate the sources, write the ingestion report and load DuckDB."""
+    _build_missing_fixtures(sources)
     result = run_ingestion(sources)
     report_path = write_ingestion_report(result.report, reports_dir)
     run = IngestionRunRow(
@@ -203,6 +205,7 @@ def evaluate(
     any_hits = False
     for source_format in _formats(run_format):
         manifest = manifests[source_format]
+        _build_missing_fixtures(manifest)
         ingestion = run_ingestion(manifest) if manifest.is_file() else None
         run = FormatRun(
             format=source_format,
@@ -236,6 +239,12 @@ def evaluate(
         any_hits = any_hits or bool(hits)
     if any_hits:
         raise typer.Exit(code=1)
+
+
+def _build_missing_fixtures(manifest: Path) -> None:
+    """Build a known fixture the manifest names when it is missing, and say so (Decision 29)."""
+    for path in build_missing(manifest):
+        typer.echo(f"built missing fixture: {path}")
 
 
 def _read_for_inspection(file: Path, sheet: str | None) -> CsvFile:

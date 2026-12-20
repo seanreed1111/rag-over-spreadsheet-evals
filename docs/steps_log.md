@@ -67,7 +67,7 @@ or dropping tests.
 - [Step 46: XLSX rows in the store](#step-46-xlsx-rows-in-the-store) (done)
 - [Step 47: XLSX citations rebuilt from the store](#step-47-xlsx-citations-rebuilt-from-the-store) (done)
 - [Step 48: Ingesting the workbook](#step-48-ingesting-the-workbook) (done)
-- [Step 49: Building a missing fixture before loading it](#step-49-building-a-missing-fixture-before-loading-it) (not-started)
+- [Step 49: Building a missing fixture before loading it](#step-49-building-a-missing-fixture-before-loading-it) (done)
 - [Step 50: The openpyxl citation check](#step-50-the-openpyxl-citation-check) (not-started)
 - [Step 51: Verified XLSX provenance](#step-51-verified-xlsx-provenance) (not-started)
 - [Step 52: Format parity](#step-52-format-parity) (not-started)
@@ -1304,7 +1304,7 @@ gate must pass.
 
 ## Step 49: Building a missing fixture before loading it
 
-**Status:** not-started
+**Status:** done
 
 Decision 29 settled on option 1. Before `sheet-rag ingest` or `sheet-rag evaluate` loads a
 manifest, any XLSX file it names that is a known fixture (a name in `FIXTURES`) and is missing
@@ -1316,6 +1316,8 @@ table. `cli.py` only calls it and prints the result.
 
 Files (4): `evaluation/xlsx_fixtures.py`, `evaluation/tests/test_xlsx_fixtures.py`, `cli.py` and
 `tests/test_cli.py`. Size: about 120 lines.
+
+As built: `build_missing(manifest_path)` reads the manifest and builds each missing file whose name is in `FIXTURES`, from `data/` next to the manifest. It returns the built paths and never touches an existing file. If the manifest cannot be read, it returns nothing and leaves ingestion to report it. `cli.py` calls it through `_build_missing_fixtures` at the start of `ingest` and before each format in `evaluate`, and prints `built missing fixture: <path>` for each. `tests/test_cli.py` gains a shared fresh-project fixture. On that fresh copy `--format both` now builds the workbook and scores XLSX 11/11 on every stage except citation_verified (7/11) until Step 50. The `sources.xlsx.toml` comment now says the workbook is built when missing.
 
 The step is done when tests show:
 - a missing `practice.xlsx` built where the manifest points, and an existing one left untouched

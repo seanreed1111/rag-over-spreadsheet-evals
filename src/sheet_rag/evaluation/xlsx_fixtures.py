@@ -14,6 +14,8 @@ from pathlib import Path
 from openpyxl import Workbook
 
 from sheet_rag.contracts.models import TableName
+from sheet_rag.sources.errors import SourceError
+from sheet_rag.sources.manifest import load_manifest
 
 PRACTICE_TABLES: tuple[TableName, ...] = (
     "exposures",
@@ -21,6 +23,7 @@ PRACTICE_TABLES: tuple[TableName, ...] = (
     "snapshots",
     "user_desks",
 )
+DATA_DIR = "data"  # the CSV sample data, next to the manifest
 TEXT_FORMAT = "@"  # Excel's "Text" number format: the cell holds the string as typed
 
 
@@ -82,3 +85,23 @@ def build_all(data_dir: Path, out_dir: Path) -> list[Path]:
 def build_practice(data_dir: Path, out_dir: Path) -> Path:
     """Build `practice.xlsx` alone, the workbook lesson 6 loads."""
     return build_fixture(FIXTURES[0], data_dir, out_dir)
+
+
+def build_missing(manifest_path: Path) -> list[Path]:
+    """Build each known fixture the manifest names that does not exist yet (Decision 29).
+
+    The data comes from `data/` next to the manifest. An existing file is never rebuilt, and a
+    manifest that cannot be read builds nothing: ingestion reports it.
+    """
+    try:
+        manifest = load_manifest(manifest_path)
+    except SourceError:
+        return []
+    base = manifest_path.parent
+    specs = {spec.name: spec for spec in FIXTURES}
+    paths = sorted({base / table.file for table in manifest.tables.values()})
+    return [
+        build_fixture(specs[path.name], base / DATA_DIR, path.parent)
+        for path in paths
+        if path.name in specs and not path.exists()
+    ]

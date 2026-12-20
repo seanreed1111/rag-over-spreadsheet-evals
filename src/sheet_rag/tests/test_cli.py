@@ -23,8 +23,9 @@ FAKE_KEY = "mstrlK4vQ9xT2bLmFAKEFAKEFAKEp7RzW3nYc8HdJ5"
 # query finds both POL-001 sentences, which map to `POL-001:3-4` (Decision 21); X-5's finds only
 # POL-003's first sentence (`POL-003:3-4`). Both are answered with no value, as expected, and
 # every citation re-reads from its file. KA-6 expects `failed`, so every case is `completed`.
-# The XLSX workbook is built only by `sheet-rag fixtures build`, so in a project copy without it
-# XLSX ingestion fails, and the XLSX cases are not run and fail every stage (Decision 18).
+# On a fresh project copy, `evaluate` builds the missing practice workbook (Decision 29) and runs
+# the XLSX cases. They pass every stage but one: the four cases citing exposure or snapshot rows
+# cannot have their XLSX citations verified until the openpyxl check (Step 50).
 CSV_COUNTS = dict.fromkeys(
     [
         "parse",
@@ -40,7 +41,7 @@ CSV_COUNTS = dict.fromkeys(
     ],
     "11/11",
 )
-XLSX_NOT_RUN_COUNTS = dict.fromkeys(CSV_COUNTS, "0/11")
+XLSX_COUNTS = CSV_COUNTS | {"citation_verified": "7/11"}
 
 
 def _invoke(*args: str) -> str:
@@ -84,19 +85,27 @@ def test_evaluate_writes_a_report_with_every_case(
     assert report.run.settings.requested_model is None
 
 
-def test_evaluate_both_formats_without_the_workbook(
-    pytestconfig: pytest.Config, tmp_path: Path
-) -> None:
+@pytest.fixture
+def project(pytestconfig: pytest.Config, tmp_path: Path) -> Path:
+    """A fresh project copy: data, cases and both manifests, and no workbook built."""
     root = pytestconfig.rootpath
     project = tmp_path / "project"
     for folder in ("data", "evals"):
         shutil.copytree(root / folder, project / folder)
     for manifest in ("sources.toml", "sources.xlsx.toml"):
         shutil.copy(root / manifest, project / manifest)
+    return project
+
+
+WORKBOOK = "artifacts/fixtures/xlsx/practice.xlsx"
+
+
+def test_evaluate_both_formats_builds_the_missing_workbook(project: Path, tmp_path: Path) -> None:
     output = _evaluate(project, tmp_path, "--format", "both")
+    assert output.count(f"built missing fixture: {project / WORKBOOK}") == 1
     csv_block, xlsx_block = output.split("format xlsx")
     assert _counts(csv_block) == CSV_COUNTS
-    assert _counts(xlsx_block) == XLSX_NOT_RUN_COUNTS
+    assert _counts(xlsx_block) == XLSX_COUNTS
     assert output.count("must-not-ship hits: 0") == 2
     assert len(list(tmp_path.glob("eval-*-xlsx.json"))) == 1
 
@@ -139,6 +148,15 @@ def test_ingest_loads_and_verifies_every_row(pytestconfig: pytest.Config, tmp_pa
     assert "row locations verified: 11/11" in output
     assert (tmp_path / "sheet_rag.duckdb").is_file()
     assert len(list((tmp_path / "reports").glob("ingest-*.json"))) == 1
+
+
+def test_ingest_builds_the_missing_workbook_and_loads_it(project: Path, tmp_path: Path) -> None:
+    args = ["ingest", "--sources", str(project / "sources.xlsx.toml")]
+    args += ["--duckdb-path", str(tmp_path / "x.duckdb"), "--reports-dir", str(tmp_path)]
+    result = CliRunner().invoke(app, args)
+    assert f"built missing fixture: {project / WORKBOOK}" in result.output
+    assert "counterparty_map  read 4  loaded 3" in result.output
+    assert (project / WORKBOOK).is_file()
 
 
 def test_ingest_fails_with_exit_code_1_on_errors(tmp_path: Path) -> None:

@@ -1,6 +1,6 @@
 # Manifest for the XLSX practice workbook (architecture §8.1): one workbook, one sheet per table.
-# Paths are relative to this file. Build the workbook first with `sheet-rag fixtures build`;
-# it is generated from data/ into the gitignored artifacts/ folder (Decision 29).
+# Paths are relative to this file. The workbook is generated from data/ into the gitignored
+# artifacts/ folder: `ingest` and `evaluate` build it when it is missing (Decision 29).
 
 [tables.exposures]
 file = "artifacts/fixtures/xlsx/practice.xlsx"

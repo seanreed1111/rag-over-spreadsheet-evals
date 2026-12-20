@@ -1,5 +1,6 @@
 """Tests for the XLSX fixture builder, reading the built workbooks back with openpyxl."""
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from sheet_rag.evaluation.xlsx_fixtures import (
     PRACTICE_TABLES,
     TEXT_FORMAT,
     build_all,
+    build_missing,
     build_practice,
     read_records,
     write_text_sheet,
@@ -73,3 +75,41 @@ def test_build_all_writes_every_fixture(data_dir: Path, tmp_path: Path) -> None:
     paths = build_all(data_dir, tmp_path / "out")
     assert [path.name for path in paths] == [spec.name for spec in FIXTURES]
     assert all(path.is_file() for path in paths)
+
+
+@pytest.fixture
+def project(pytestconfig: pytest.Config, tmp_path: Path) -> Path:
+    """A project copy holding the data and both manifests, with no workbook built."""
+    root = pytestconfig.rootpath
+    shutil.copytree(root / "data", tmp_path / "data")
+    for manifest in ("sources.toml", "sources.xlsx.toml"):
+        shutil.copy(root / manifest, tmp_path / manifest)
+    return tmp_path
+
+
+def test_build_missing_builds_the_workbook_the_manifest_names(project: Path) -> None:
+    workbook = project / "artifacts/fixtures/xlsx/practice.xlsx"
+    assert build_missing(project / "sources.xlsx.toml") == [workbook]
+    assert load_workbook(workbook).sheetnames == list(PRACTICE_TABLES)
+
+
+def test_build_missing_leaves_an_existing_workbook_alone(project: Path) -> None:
+    (workbook,) = build_missing(project / "sources.xlsx.toml")
+    before = (workbook.read_bytes(), workbook.stat().st_mtime_ns)
+    assert build_missing(project / "sources.xlsx.toml") == []
+    assert (workbook.read_bytes(), workbook.stat().st_mtime_ns) == before
+
+
+def test_build_missing_ignores_csv_manifests_and_unknown_workbooks(project: Path) -> None:
+    assert build_missing(project / "sources.toml") == []
+    manifest = project / "sources.xlsx.toml"
+    manifest.write_text(manifest.read_text().replace("practice.xlsx", "other.xlsx"))
+    assert build_missing(manifest) == []
+    assert not (project / "artifacts").exists()
+
+
+def test_build_missing_leaves_a_bad_manifest_to_ingestion(project: Path) -> None:
+    assert build_missing(project / "missing.toml") == []
+    bad = project / "bad.toml"
+    bad.write_text("not [toml")
+    assert build_missing(bad) == []
