@@ -99,8 +99,9 @@ or dropping tests.
 - [Step 78: Keep or drop vector search](#step-78-keep-or-drop-vector-search) (not-started)
 - [Step 79: The LLM judge](#step-79-the-llm-judge) (done)
 - [Step 80: The judge in the eval](#step-80-the-judge-in-the-eval) (done)
-- [Step 81: Calibrating the judge against your labels](#step-81-calibrating-the-judge-against-your-labels) (not-started)
-- [Step 82: Definition of done](#step-82-definition-of-done) (not-started)
+- [Step 81: The judge sees the value code computed](#step-81-the-judge-sees-the-value-code-computed) (not-started)
+- [Step 82: Calibrating the judge against your labels](#step-82-calibrating-the-judge-against-your-labels) (not-started)
+- [Step 83: Definition of done](#step-83-definition-of-done) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -2015,7 +2016,24 @@ case and the stage counts unchanged with the judge on, `--judge` without the key
 any work, and the summary line counts each outcome. One live judged run is recorded in the
 README. The gate must pass.
 
-## Step 81: Calibrating the judge against your labels
+## Step 81: The judge sees the value code computed
+
+**Status:** not-started
+
+Found in Step 80's live run: the judge failed KA-1 because its explanation states a total,
+1,750,000 USD, that is in none of the cited rows. Code adds the two rows, but the judge was
+shown only the rows. That is a false fail, and it would count against the judge in calibration
+for the wrong reason. The judge prompt now carries the answer's value and unit as computed and
+checked by code (as the explainer prompt already does with "Total computed by code"), and the
+rubric says such a value is correct, so the judge grades only how the explanation uses it.
+
+Files (2): `evaluation/judge.py` and `evaluation/tests/test_judge.py`. Size: about 30 lines.
+
+The step is done when a test shows the value line in the prompt for an answer with a value and
+not for one without, and a live judged run is repeated to see whether KA-1 now passes. The gate
+must pass.
+
+## Step 82: Calibrating the judge against your labels
 
 **Status:** not-started
 
@@ -2034,7 +2052,7 @@ The step is done when tests with sample labels show agreement and the false-pass
 and each false pass listed, and the README says whether the judge is trusted, with the numbers.
 The gate must pass.
 
-## Step 82: Definition of done
+## Step 83: Definition of done
 
 **Status:** not-started
 

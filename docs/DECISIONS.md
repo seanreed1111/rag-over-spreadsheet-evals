@@ -642,17 +642,17 @@ range (`practice.xlsx!exposures!A3:E3`).
 2026-12-20, after Step 58. You asked to skip everything before Step 70 and go on from there.
 That skips the rest of lesson 7's trap workbooks (Steps 59 to 67), and two of lesson 8's
 optional steps: the comparison of Docling's CSV input with the native loader (Step 68) and the
-hold-out cases (Step 69). Steps 70 to 81 need nothing from them: they build only on the eval, the
+hold-out cases (Step 69). Steps 70 to 82 need nothing from them: they build only on the eval, the
 reports, Step 56's `report` command, and each other. Step 78 would have judged vector search on
 the labeled policy cases KA-5 and X-5 (it was later skipped by Decision 33). Hold-out cases would
 have added cases the prompts were not tuned on, so without them that judgment would rest on two
-tuned cases. Step 82 checks section 22's list, which
+tuned cases. Step 83 checks section 22's list, which
 includes "every XLSX trap passes or fails explicitly as expected", so that item cannot pass
 while the traps are skipped. No reordering step is needed.
 
 **Resolution:** Steps 59 to 69 stay in the log as `not-started`, each with a note pointing here,
 and can be picked up later in any order (Steps 61 and 64 still wait on Decisions 27 and 26). Work
-goes on from Step 70. Step 82 reports the trap item, lesson 7's findings and the hold-out cases as
+goes on from Step 70. Step 83 reports the trap item, lesson 7's findings and the hold-out cases as
 deferred, not as passing, and the README's limitations say lesson 7 is incomplete. The trap
 harness from Step 58 stays in the suite with its one trap.
 
