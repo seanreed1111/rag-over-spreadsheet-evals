@@ -26,6 +26,7 @@ from sheet_rag.contracts.models import (
 )
 from sheet_rag.evaluation.cases import load_cases
 from sheet_rag.evaluation.citations import CitationChecker, verify_location
+from sheet_rag.evaluation.must_not_ship import must_not_ship
 from sheet_rag.evaluation.report import build_report, summarize, write_report
 from sheet_rag.evaluation.scoring import score_case, score_not_run
 from sheet_rag.evaluation.scripts import script_for
@@ -39,6 +40,7 @@ from sheet_rag.sources.csv_loader import CsvFile, read_csv
 from sheet_rag.sources.detect import detect_format
 from sheet_rag.sources.errors import SourceError
 from sheet_rag.sources.manifest import load_manifest
+from sheet_rag.tools.registry import source_exists
 
 DEFAULT_SOURCES = Path("sources.toml")
 DEFAULT_XLSX_SOURCES = Path("sources.xlsx.toml")
@@ -135,7 +137,10 @@ def evaluate(
     ] = Path(),
     reports_dir: Annotated[Path, typer.Option(help="Where reports are written.")] = DEFAULT_REPORTS,
 ) -> None:
-    """Run every case, score each stage and write a JSON report per format."""
+    """Run every case, score each stage and write a JSON report per format.
+
+    Exits with code 1 when any format has a must-not-ship hit, whatever the stage scores.
+    """
     cases = load_cases(
         root / "data/known_answers.csv",
         root / "evals/extra_cases.csv",
@@ -145,6 +150,7 @@ def evaluate(
         "csv": root / DEFAULT_SOURCES,
         "xlsx": root / DEFAULT_XLSX_SOURCES,
     }
+    any_hits = False
     for source_format in _formats(run_format):
         manifest = manifests[source_format]
         ingestion = run_ingestion(manifest) if manifest.is_file() else None
@@ -154,20 +160,28 @@ def evaluate(
             ingestion=ingestion.report if ingestion else None,
         )
         tables = ingestion.tables if ingestion else None
-        results = (
-            _run_and_score(cases, tables, run, _citation_checker(manifest))
-            if tables is not None
-            else [
+        if tables is not None:
+            results, hits = _run_and_score(cases, tables, run, _citation_checker(manifest))
+        else:
+            # A format that was not run shipped no answers, so it has nothing to check.
+            results = [
                 score_not_run(case, run_format=source_format, detail="ingestion failed")
                 for case in cases
             ]
-        )
+            hits = []
         report = build_report(
-            run, results, project_root=root, dataset_dirs=[root / "data", root / "evals"]
+            run,
+            results,
+            project_root=root,
+            dataset_dirs=[root / "data", root / "evals"],
+            must_not_ship=hits,
         )
         path = write_report(report, reports_dir)
         typer.echo(summarize(report))
         typer.echo(f"report: {path}")
+        any_hits = any_hits or bool(hits)
+    if any_hits:
+        raise typer.Exit(code=1)
 
 
 def _read_for_inspection(file: Path, sheet: str | None) -> CsvFile:
@@ -182,13 +196,22 @@ def _read_for_inspection(file: Path, sheet: str | None) -> CsvFile:
 
 def _run_and_score(
     cases: list[Case], tables: ValidatedTables, run: FormatRun, checker: CitationChecker
-) -> list[CaseResult]:
+) -> tuple[list[CaseResult], list[str]]:
+    """Each case's scored result, and the must-not-ship hits across all of them."""
     with _eval_database(tables) as connection:
         records = asyncio.run(_run_cases(cases, connection))
-    return [
+        hits = [
+            hit
+            for case, record in zip(cases, records, strict=True)
+            for hit in must_not_ship(
+                case, record, source_exists=lambda sid: source_exists(connection, sid)
+            )
+        ]
+    results = [
         score_case(case, record, run_format=run.format, parse_ok=run.parse_ok, citations=checker)
         for case, record in zip(cases, records, strict=True)
     ]
+    return results, hits
 
 
 def _citation_checker(manifest_path: Path) -> CitationChecker:

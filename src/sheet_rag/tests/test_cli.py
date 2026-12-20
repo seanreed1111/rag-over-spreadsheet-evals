@@ -1,12 +1,15 @@
 """Tests for the CLI: `evaluate` with the per-case scripts, `ingest` and `inspect`."""
 
+import json
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
 from sheet_rag.cli import app
-from sheet_rag.contracts.models import EvalReport, Status
+from sheet_rag.contracts.models import Case, EvalReport, Status
+from sheet_rag.evaluation import scripts
+from sheet_rag.model.scripted import ScriptStep
 
 # Worked out by hand for the per-case scripts (Step 12). KA-1 to KA-4, KA-6 and X-1 to X-4 get
 # the expected status, reason, value and citations. KA-5 and X-5 route to `search_policy`, whose
@@ -61,6 +64,7 @@ def test_evaluate_writes_a_report_with_every_case(
     assert report.run.ingestion is not None
     assert report.run.ingestion.rows_read["exposures"] == 4
     assert {count.stage: count.label for count in report.stage_counts} == CSV_COUNTS
+    assert report.must_not_ship == []
     statuses = {case.case_id: case.answer.status for case in report.cases}
     assert statuses["KA-1"] is Status.ANSWERED
     assert statuses["KA-6"] is Status.FAILED
@@ -71,7 +75,26 @@ def test_evaluate_both_formats(pytestconfig: pytest.Config, tmp_path: Path) -> N
     csv_block, xlsx_block = output.split("format xlsx")
     assert _counts(csv_block) == CSV_COUNTS
     assert _counts(xlsx_block) == XLSX_NOT_RUN_COUNTS
+    assert output.count("must-not-ship hits: 0") == 2
     assert len(list(tmp_path.glob("eval-*-xlsx.json"))) == 1
+
+
+def test_evaluate_exits_1_on_a_must_not_ship_hit(
+    pytestconfig: pytest.Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def overstating(case: Case) -> list[ScriptStep]:
+        steps = scripts.script_for(case)
+        if case.case_id != "KA-1":
+            return steps
+        draft = {"explanation": "It is 3,500,000 USD.", "cited_source_ids": [], "supported": True}
+        return [steps[0], json.dumps(draft)]
+
+    monkeypatch.setattr("sheet_rag.cli.script_for", overstating)
+    args = ["evaluate", "--root", str(pytestconfig.rootpath), "--reports-dir", str(tmp_path)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 1, result.output
+    assert "must-not-ship hits: 1" in result.output
+    assert "KA-1: the explanation states 3500000, which no tool computed" in result.output
 
 
 def test_ingest_loads_and_verifies_every_row(pytestconfig: pytest.Config, tmp_path: Path) -> None:

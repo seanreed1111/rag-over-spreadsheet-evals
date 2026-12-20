@@ -19,6 +19,7 @@ def build_report(
     *,
     project_root: Path,
     dataset_dirs: Iterable[Path],
+    must_not_ship: Sequence[str] = (),
 ) -> EvalReport:
     """Assemble the report for one format's eval run."""
     return EvalReport(
@@ -33,6 +34,7 @@ def build_report(
         model=None,
         stage_counts=count_stages(results),
         cases=list(results),
+        must_not_ship=list(must_not_ship),
     )
 
 
@@ -46,10 +48,12 @@ def write_report(report: EvalReport, reports_dir: Path) -> Path:
 
 
 def summarize(report: EvalReport) -> str:
-    """Stage counts with denominators, one stage per line."""
+    """Stage counts with denominators, one stage per line, then the must-not-ship hits."""
     width = max(len(count.stage) for count in report.stage_counts)
     lines = [f"format {report.run.format}: {len(report.cases)} cases"]
     lines += [f"  {count.stage:<{width}}  {count.label}" for count in report.stage_counts]
+    lines.append(f"must-not-ship hits: {len(report.must_not_ship)}")
+    lines += [f"  {hit}" for hit in report.must_not_ship]
     return "\n".join(lines)
 
 

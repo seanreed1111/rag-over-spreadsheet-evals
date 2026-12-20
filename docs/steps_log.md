@@ -33,7 +33,7 @@ or dropping tests.
 - [Step 12: Per-case model scripts for the eval](#step-12-per-case-model-scripts-for-the-eval) (done)
 - [Step 13: Logical locations for citations](#step-13-logical-locations-for-citations) (done)
 - [Step 14: Score `citation_verified` with the independent check](#step-14-score-citation_verified-with-the-independent-check) (done)
-- [Step 15: Must-not-ship checks](#step-15-must-not-ship-checks) (not-started)
+- [Step 15: Must-not-ship checks](#step-15-must-not-ship-checks) (done)
 - [Step 16: BDD answer-contract scenarios](#step-16-bdd-answer-contract-scenarios) (not-started)
 <!-- toc:end -->
 
@@ -442,7 +442,7 @@ new `citation_verified` count. The gate must pass.
 
 ## Step 15: Must-not-ship checks
 
-**Status:** not-started
+**Status:** done
 
 Section 15.5 lists the hits that fail an eval run whatever the stage scores say. This step adds
 them as `evaluation/must_not_ship.py`: one function that takes a case, its run record and a way to
@@ -465,6 +465,13 @@ any format has a hit. A format that was not run has no answers to check, so it h
 
 Files (5): `evaluation/must_not_ship.py`, `evaluation/tests/test_must_not_ship.py`,
 `evaluation/report.py`, `cli.py` and `tests/test_cli.py`. Size: about 250 lines.
+
+As built (about 350 lines), source ids such as `EXP-002` and `SNAP-2026-12-31` are not read as
+numbers, and a date the question does not give is its own hit, named as the date, rather than
+three stray numbers. Several rules (an uncited `answered` answer, a `failed` answer with a value)
+are already blocked by the `Answer` model, so their tests build the answer with
+`model_construct`: the eval check holds even if the contract were loosened. A test that scripts
+KA-1's explanation to say 3,500,000 shows `evaluate` printing the hit and exiting 1.
 
 The step is done when tests show that each rule produces a hit when broken and none when kept,
 that KA-1's real run has no hits, that a number in the explanation not equal to the value, an
@@ -498,5 +505,5 @@ Files (3): the feature file, the steps module and the test module. Size: about 1
 The step is done when `uv run pytest` collects and passes the seven scenarios, and a broken
 example (a wrong expected status) fails with the status named. The gate must pass.
 
-After these steps, lesson 3's exit check (section 20) should hold: KA-1 to KA-4 and X-1 to X-3
+After these steps, lesson 3's exit check (section 21) should hold: KA-1 to KA-4 and X-1 to X-3
 pass every stage with citations, and the must-not-ship checks are clean.
