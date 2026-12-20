@@ -59,7 +59,7 @@ or dropping tests.
 - [Step 38: The eval runner, out of the CLI](#step-38-the-eval-runner-out-of-the-cli) (done)
 - [Step 39: `evaluate --live`](#step-39-evaluate---live) (done)
 - [Step 40: Live tests and the first real eval report](#step-40-live-tests-and-the-first-real-eval-report) (done)
-- [Step 41: The practice workbook](#step-41-the-practice-workbook) (not-started)
+- [Step 41: The practice workbook](#step-41-the-practice-workbook) (done)
 - [Step 42: `sheet-rag fixtures build`](#step-42-sheet-rag-fixtures-build) (not-started)
 - [Step 43: Docling findings](#step-43-docling-findings) (not-started)
 - [Step 44: The Docling reader](#step-44-the-docling-reader) (not-started)
@@ -1132,7 +1132,7 @@ README with the exact model id. That meets lesson 5's exit check, with XLSX left
 
 ## Step 41: The practice workbook
 
-**Status:** not-started
+**Status:** done
 
 Lesson 6 starts with a workbook to load. This step adds `evaluation/xlsx_fixtures.py` (section
 15.4), the one application module besides the citation check that may use openpyxl.
@@ -1144,6 +1144,8 @@ trap workbooks add entries rather than functions.
 
 Files (2): `evaluation/xlsx_fixtures.py` and `evaluation/tests/test_xlsx_fixtures.py`. Size:
 about 150 lines.
+
+As built: `FIXTURES` is a tuple of `FixtureSpec(name, build)`, with `practice_workbook` its one entry so far. `build_all`, `build_fixture` and `build_practice` write into a folder they create. `write_text_sheet` is shared for lesson 7: it sets each cell's data type to string and its number format to Text (`@`), so a value such as `=1+1` stays text rather than turning into a formula. `read_records` reads a CSV with the csv module, header first.
 
 The step is done when tests show, reading the built workbook back with openpyxl, four sheets
 named after the tables, each holding the CSV's header and records cell for cell as text, with
