@@ -26,7 +26,7 @@ or dropping tests.
 - [Step 5: The `lookup_exposures` tool](#step-5-the-lookup_exposures-tool) (done)
 - [Step 6: Model interface and the scripted model](#step-6-model-interface-and-the-scripted-model) (done)
 - [Step 7: The tool registry](#step-7-the-tool-registry) (done)
-- [Step 8: Answer validation](#step-8-answer-validation) (not-started)
+- [Step 8: Answer validation](#step-8-answer-validation) (done)
 - [Step 9: The run loop](#step-9-the-run-loop) (not-started)
 <!-- toc:end -->
 
@@ -251,7 +251,7 @@ and SNAP-2026-12-31 and false for an unknown id. The gate must pass.
 
 ## Step 8: Answer validation
 
-**Status:** not-started
+**Status:** done
 
 This step adds `harness/validate_answer.py`, which turns a tool result and the explainer's draft
 into the final `Answer`, following section 12.3 and the lesson 3 rules of section 13.1. Status,
@@ -266,8 +266,13 @@ must carry a citation (rule 4, also enforced by the `Answer` model). A failed ch
 policy result, `supported = false` gives `unanswered`, `no_supporting_passage`. The number and
 zero checks of rules 2 and 3 belong to lesson 4 and are not in this step.
 
-Files (2): `harness/validate_answer.py` and `harness/tests/test_validate_answer.py`. Estimated
-size: about 250 lines.
+As built, the module also holds the small `failed` and `unanswered` answer builders the run loop
+uses, so every answer the harness returns is built in one place. The source check is passed in
+as a function (`source_exists`), which keeps this module free of DuckDB; the run loop binds it to
+the registry's `source_exists` and its connection.
+
+Files (2): `harness/validate_answer.py` and `harness/tests/test_validate_answer.py`. Size: about
+270 lines.
 
 The step is done when tests show the KA-1 answer (1,750,000 USD, citing EXP-002 and EXP-003),
 the KA-2 absent answer citing the snapshot, the KA-4 unanswered answer with `access_denied`, a
