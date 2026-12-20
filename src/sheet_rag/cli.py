@@ -15,7 +15,9 @@ from uuid import uuid4
 
 import duckdb
 import typer
+from pydantic import SecretStr
 
+from sheet_rag.config import Settings
 from sheet_rag.contracts.models import (
     Case,
     CaseResult,
@@ -31,10 +33,13 @@ from sheet_rag.evaluation.report import build_report, summarize, write_report
 from sheet_rag.evaluation.scoring import score_case, score_not_run
 from sheet_rag.evaluation.scripts import script_for
 from sheet_rag.harness.run import run_question
+from sheet_rag.harness.trace import trace_for, write_raw_outputs, write_trace
 from sheet_rag.ingest.pipeline import ingest as run_ingestion
 from sheet_rag.ingest.report import summarize_ingestion, write_ingestion_report
 from sheet_rag.ingest.store import IngestionRunRow, log_failed_run, store_tables
 from sheet_rag.ingest.validate import ValidatedTables
+from sheet_rag.mistral_settings import require_mistral_key
+from sheet_rag.model.client import ClientConfig, MistralClient
 from sheet_rag.model.scripted import ScriptedModel
 from sheet_rag.sources.csv_loader import CsvFile, read_csv
 from sheet_rag.sources.detect import detect_format
@@ -127,6 +132,39 @@ def inspect(
         typer.echo(f"  line {record.line}: " + " | ".join(f"{k}={v}" for k, v in pairs))
     for line in csv_file.blank_lines:
         typer.echo(f"  line {line}: blank (skipped)")
+
+
+@app.command()
+def ask(
+    question: Annotated[str, typer.Argument(help="The question to answer.")],
+    user: Annotated[str, typer.Option(help="Who is asking: their desks decide what they see.")],
+    sources: Annotated[
+        Path | None, typer.Option(help="Manifest naming the policy folder [SHEET_RAG_SOURCES].")
+    ] = None,
+    *,
+    record: Annotated[
+        bool, typer.Option("--record", help="Also write the raw model outputs, for replay.")
+    ] = False,
+) -> None:
+    """Answer one question with the Mistral model and print the answer as JSON.
+
+    Needs the key: run it as `~/.local/bin/with-mistral uv run sheet-rag ask ...`. The trace
+    goes to the traces folder; the raw model outputs only with `--record`.
+    """
+    api_key = require_mistral_key()  # first, so a run without the key does no work
+    settings = Settings()
+    if not settings.duckdb_path.is_file():
+        typer.echo(f"no database at {settings.duckdb_path}: run `sheet-rag ingest` first", err=True)
+        raise typer.Exit(code=1)
+    request = Request(question=question, user_id=user)
+    policies = _policy_index(sources or settings.sources)
+    with duckdb.connect(str(settings.duckdb_path), read_only=True) as connection:
+        run = asyncio.run(_ask_mistral(request, api_key, settings, connection, policies))
+    trace_path = write_trace(trace_for(run, request, at=datetime.now(tz=UTC)), settings.traces_dir)
+    typer.echo(run.answer.model_dump_json(indent=2))
+    typer.echo(f"trace: {trace_path}", err=True)
+    if record:
+        typer.echo(f"raw outputs: {write_raw_outputs(run, settings.traces_dir)}", err=True)
 
 
 @app.command()
@@ -235,6 +273,25 @@ def _citation_checker(manifest_path: Path) -> CitationChecker:
     manifest = load_manifest(manifest_path)
     table_files = {spec.file: table for table, spec in manifest.tables.items()}
     return CitationChecker(project_root=manifest_path.parent, table_files=table_files)
+
+
+async def _ask_mistral(
+    request: Request,
+    api_key: SecretStr,
+    settings: Settings,
+    connection: duckdb.DuckDBPyConnection,
+    policies: PolicyIndex,
+) -> RunRecord:
+    """One run of `request` with the Mistral client, within the settings' bounds."""
+    async with MistralClient(api_key, ClientConfig.from_settings(settings)) as client:
+        run = run_question(
+            request,
+            model=client,
+            connection=connection,
+            policy_index=policies,
+            limits=settings.run_limits(),
+        )
+        return await run
 
 
 async def _run_cases(

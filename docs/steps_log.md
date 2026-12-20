@@ -54,7 +54,7 @@ or dropping tests.
 - [Step 33: The client reports each call's attempts, status and tokens](#step-33-the-client-reports-each-calls-attempts-status-and-tokens) (done)
 - [Step 34: Each model call recorded in the run](#step-34-each-model-call-recorded-in-the-run) (done)
 - [Step 35: Traces, with redaction](#step-35-traces-with-redaction) (done)
-- [Step 36: The `ask` command](#step-36-the-ask-command) (not-started)
+- [Step 36: The `ask` command](#step-36-the-ask-command) (done)
 - [Step 37: `evaluate --live`](#step-37-evaluate---live) (not-started)
 - [Step 38: Live tests and the first real eval report](#step-38-live-tests-and-the-first-real-eval-report) (not-started)
 <!-- toc:end -->
@@ -1010,7 +1010,7 @@ run, and raw outputs written only when asked. The gate must pass.
 
 ## Step 36: The `ask` command
 
-**Status:** not-started
+**Status:** done
 
 `sheet-rag ask "QUESTION" --user sean` answers one question with the real model and prints the
 full `Answer` as JSON, citations included (section 17). It calls `require_mistral_key()` before
@@ -1025,6 +1025,8 @@ It runs as `~/.local/bin/with-mistral uv run sheet-rag ask ...`, and the README 
 
 Files (3, or 5 with the split): `cli.py`, `tests/test_cli_ask.py` and `README.md`. Size: about
 150 lines.
+
+As built: `ask` checks the key first, then the settings and the database, and only then builds the policy index and opens DuckDB read-only. The manifest comes from `--sources` or `SHEET_RAG_SOURCES`, and every other path from the settings. The answer goes to stdout as JSON; the trace and raw-output paths go to stderr, so stdout stays parseable. `cli.py` grew to 323 lines, under the 350 that would have forced the split. The tests swap `MistralClient` in the CLI module for one on a mock transport, check the bearer header carries the fake key, and check that a missing key or database makes no request. The redaction filter from Step 35 is not installed yet: nothing in the project logs, and the trace has no field that could hold the key.
 
 The step is done when tests, with `MistralClient` given a MockTransport, show KA-1 printed with
 its value and both citations, a missing key exiting with code 1 and the `with-mistral` message before any request, a
