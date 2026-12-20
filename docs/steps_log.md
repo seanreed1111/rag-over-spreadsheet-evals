@@ -39,7 +39,7 @@ or dropping tests.
 - [Step 18: BM25 policy search](#step-18-bm25-policy-search) (done)
 - [Step 19: Wire the policy index into the run loop](#step-19-wire-the-policy-index-into-the-run-loop) (done)
 - [Step 20: Verify policy citations independently](#step-20-verify-policy-citations-independently) (done)
-- [Step 21: One logical location per cited policy document](#step-21-one-logical-location-per-cited-policy-document) (not-started)
+- [Step 21: One logical location per cited policy document](#step-21-one-logical-location-per-cited-policy-document) (done)
 - [Step 22: Evaluate with the real policy index](#step-22-evaluate-with-the-real-policy-index) (not-started)
 <!-- toc:end -->
 
@@ -641,7 +641,7 @@ The gate must pass.
 
 ## Step 21: One logical location per cited policy document
 
-**Status:** not-started
+**Status:** done
 
 Decision 21 merges an answer's citations to one policy document into a single logical location,
 from the first cited line to the last, so KA-5's two POL-001 sentences map to `POL-001:3-4` as
@@ -653,6 +653,10 @@ inside a merged range) is named in the method's docstring.
 
 Files (4): `evaluation/citations.py`, `evaluation/tests/test_citations.py`,
 `evaluation/scoring.py` and `evaluation/tests/test_scoring.py`. Size: about 90 lines.
+
+As built (about 100 lines), a scoring test builds KA-5's answer from the loader's two POL-001
+chunks and shows `citation_verified` passing against `POL-001:3-4`. Unmapped citations stay out
+of the merged set and are still reported by each citation's own check.
 
 The step is done when tests show that POL-001 lines 3 and 4 map to `POL-001:3-4`, that one
 POL-003 citation maps to `POL-003:3-4`, that row citations map as before, that citations to two

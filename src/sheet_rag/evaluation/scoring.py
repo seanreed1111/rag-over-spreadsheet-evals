@@ -183,7 +183,7 @@ def _citation_verified(case: Case, record: RunRecord, checker: CitationChecker) 
     reports = [checker.check(citation) for citation in record.answer.citations]
     problems = [f"{r.check.label}: {r.check.detail}" for r in reports if not r.check.passed]
     problems += [f"{r.source_id}: no logical location" for r in reports if r.logical is None]
-    found = {r.logical for r in reports if r.logical is not None}
+    found = checker.logical_locations(record.answer.citations)  # policy lines merged (Decision 21)
     expected = set(case.expected_locations)
     if missing := sorted(expected - found):
         problems.append(f"missing locations {missing}")

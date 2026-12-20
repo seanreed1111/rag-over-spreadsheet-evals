@@ -423,7 +423,8 @@ but KA-5 expects `POL-001:3-4`, so it would fail `citation_verified`. The option
 3. Raise the threshold so only the thousands sentence comes back; the expectation would still
    need changing to `POL-001:4-4`.
 
-**Resolution:** Option 1, chosen by the user on 2026-12-20, to be built in Step 21. The possible
+**Resolution:** Option 1, chosen by the user on 2026-12-20 and built in Step 21 as
+`CitationChecker.logical_locations`. The possible
 gap: the merged range runs from the first cited line to the last, so if a document's cited
 sentences were not next to each other (say lines 3 and 7), the logical location `3-7` would also
 cover lines 4 to 6, which no citation names, and `citation_verified` could not tell. Today every

@@ -146,3 +146,29 @@ def test_a_quote_that_is_not_the_line_fails_the_check(checker: CitationChecker) 
     assert report.logical == "exposures:EXP-002"
     assert not report.check.passed
     assert report.check.detail == "quote is not the cited line"
+
+
+def test_one_documents_policy_lines_merge_into_one_location(checker: CitationChecker) -> None:
+    ka5 = [
+        _policy("Amounts stored in thousands must be multiplied by 1,000.", 4, 4),
+        _policy("Exposure is reported in US dollars as of the snapshot date.", 3, 3),
+    ]
+    assert checker.logical_locations(ka5) == {"POL-001:3-4"}
+    x5 = [_policy("Collateral haircuts apply to the watchlist only.", 3, 4, "POL-003")]
+    assert checker.logical_locations(x5) == {"POL-003:3-4"}
+
+
+def test_rows_and_two_documents_each_keep_their_own_location(checker: CitationChecker) -> None:
+    citations = [
+        csv_citation(),
+        _policy("Any.", 3, 3),
+        _policy("Any.", 3, 4, "POL-002"),
+        csv_citation(line=3).model_copy(
+            update={"location": CsvLocation(file="elsewhere.csv", line=3, raw_text="x")}
+        ),
+    ]
+    assert checker.logical_locations(citations) == {
+        "exposures:EXP-002",
+        "POL-001:3-3",
+        "POL-002:3-4",
+    }

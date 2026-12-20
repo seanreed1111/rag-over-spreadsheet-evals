@@ -9,6 +9,7 @@ lines joined, with white space normalized. The XLSX check comes in lesson 6.
 uses (`exposures:EXP-002`, `POL-001:3-4`), so one expectation file serves every format.
 """
 
+from collections.abc import Iterable
 from pathlib import Path
 
 from sheet_rag.contracts.models import (
@@ -64,6 +65,30 @@ class CitationChecker(Frozen):
         if isinstance(location, PolicyLocation):
             return f"{Path(location.file).stem}:{location.line_start}-{location.line_end}"
         return None  # XLSX locations are mapped in lesson 6
+
+    def logical_locations(self, citations: Iterable[Citation]) -> set[str]:
+        """An answer's logical locations, with each policy document's lines merged (Decision 21).
+
+        All citations to one policy document map to one range, from the first cited line to the
+        last, so POL-001 lines 3 and 4 give `POL-001:3-4`. The possible gap: if the cited lines
+        were not next to each other (3 and 7), the range `3-7` would also cover lines no citation
+        names. Each citation is still verified on its own, so the merge cannot hide a wrong quote.
+        Unmapped citations are left out; `check` reports them.
+        """
+        rows: set[str] = set()
+        ranges: dict[str, tuple[int, int]] = {}
+        for citation in citations:
+            location = citation.location
+            if isinstance(location, PolicyLocation):
+                document = Path(location.file).stem
+                start, end = ranges.get(document, (location.line_start, location.line_end))
+                ranges[document] = (
+                    min(start, location.line_start),
+                    max(end, location.line_end),
+                )
+            elif (logical := self.logical_location(citation)) is not None:
+                rows.add(logical)
+        return rows | {f"{doc}:{start}-{end}" for doc, (start, end) in ranges.items()}
 
 
 def verify_location(location: Location | RowLocation, project_root: Path) -> LocationCheck:

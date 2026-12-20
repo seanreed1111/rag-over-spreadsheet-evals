@@ -28,6 +28,7 @@ from sheet_rag.evaluation.scoring import (
     score_case,
     score_not_run,
 )
+from sheet_rag.sources.policy_loader import load_policies
 from sheet_rag.tests.builders import csv_citation, failed_answer, make_case
 
 EXP_003_LINE = "EXP-003,CP-001,2026-12-31,250,USD_THOUSANDS"
@@ -204,6 +205,26 @@ def test_no_citations_pass_only_when_no_locations_are_expected(checker: Citation
     record = RunRecord(answer=failed_answer())
     assert not _citation_detail(make_case(), record, checker).passed
     assert _citation_detail(make_case(expected_locations=[]), record, checker).passed
+
+
+def test_ka5_policy_sentences_verify_against_one_merged_location(
+    checker: CitationChecker, pytestconfig: pytest.Config
+) -> None:
+    chunks = [
+        c
+        for c in load_policies(pytestconfig.rootpath, "data/policies")
+        if c.chunk_id.startswith("POL-001")
+    ]
+    answer = Answer(run_id="r", status=Status.ANSWERED, citations=[c.citation for c in chunks])
+    case = make_case(
+        case_id="KA-5",
+        expected_value=None,
+        expected_sources=["POL-001"],
+        expected_tool="search_policy",
+        expected_locations=["POL-001:3-4"],
+    )
+    stage = _citation_detail(case, RunRecord(answer=answer), checker)
+    assert stage.passed, stage.detail
 
 
 KA_6 = make_case(
