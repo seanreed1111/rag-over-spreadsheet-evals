@@ -11,10 +11,10 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 ## What it does today
 
-Lessons 1 and 2 are complete, and lesson 3 is under way. The project loads and validates the
-spreadsheet data, and has a complete run loop: a model routes the question, code runs the tool and
-builds a cited answer. The eval runs every case through that loop with a scripted model, and
-nine of the eleven cases pass every stage. The two policy cases wait for policy search.
+Lessons 1 to 3 are complete. The project loads and validates the spreadsheet data, and has a
+complete run loop: a model routes the question, code runs the tool and builds a cited answer. The
+eval runs every case through that loop with a scripted model, and nine of the eleven cases pass
+every stage, with no must-not-ship hits. The two policy cases wait for policy search in lesson 4.
 
 - **Ingestion (`sheet-rag ingest`).** `sources.toml` maps each logical table (exposures,
   counterparty_map, snapshots, user_desks) to its file. Each file's format is detected from its
@@ -66,14 +66,21 @@ nine of the eleven cases pass every stage. The two policy cases wait for policy 
   expected locations.
   Known wrong totals for KA-1 are labeled by cause. A format whose sources did not load is not
   run: its cases fail every stage with reason `ingestion_failed`.
-- **Not yet:** a real model. The rest of lesson 3 adds the must-not-ship checks and the BDD
-  answer-contract scenarios. Lesson 4 adds policy search, lesson 5 the Mistral model (and the
+- **Must-not-ship checks.** `evaluation/must_not_ship.py` fails the eval run, whatever the stage
+  scores, on any of these: an answered or absent answer without citations, a citation not in the
+  index, a value of 0, a failed answer with a value, an access-denied answer that leaks an amount,
+  citation or row id, or an exposure explanation stating a number or date that no tool produced.
+  `evaluate` prints the hits, writes them into the report and exits 1 if there are any.
+- **Answer-contract scenarios.** `harness/tests/bdd/features/answer_contract.feature` states
+  the contract for each exposure case (KA-1 to KA-4, X-1 to X-3) in Gherkin: status, reason,
+  value, independently verified citations and where they point.
+- **Not yet:** a real model. Lesson 4 adds policy search, lesson 5 the Mistral model (and the
   `ask` command), and lesson 6 XLSX through Docling.
 
 ## Current eval score
 
-From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 14 (lesson 3 in progress), with
-the per-case scripts:
+From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 16 (lesson 3 complete), with
+the per-case scripts. Must-not-ship hits: 0.
 
 | Stage | Passed |
 |---|---|
