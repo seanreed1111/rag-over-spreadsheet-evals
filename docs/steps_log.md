@@ -23,7 +23,7 @@ or dropping tests.
 - [Step 2: Contracts and the eval loader](#step-2-contracts-and-the-eval-loader) (done)
 - [Step 3: Load and validate the CSVs](#step-3-load-and-validate-the-csvs) (done)
 - [Step 4: Citations from stored provenance](#step-4-citations-from-stored-provenance) (done)
-- [Step 5: The `lookup_exposures` tool](#step-5-the-lookup_exposures-tool) (not-started)
+- [Step 5: The `lookup_exposures` tool](#step-5-the-lookup_exposures-tool) (done)
 - [Step 6: Model interface and the scripted model](#step-6-model-interface-and-the-scripted-model) (not-started)
 <!-- toc:end -->
 
@@ -165,7 +165,7 @@ that bad provenance is rejected. The gate must pass.
 
 ## Step 5: The `lookup_exposures` tool
 
-**Status:** not-started
+**Status:** done
 
 This step adds `tools/exposures.py`, the tool from section 11.1, in the order the section gives.
 First it resolves the user. Then it resolves the counterparty by a case-insensitive exact match
@@ -175,10 +175,13 @@ parameterized query. It returns `absent` with the snapshot row as evidence, or `
 `Decimal` total. Each found row becomes evidence with its citation (from Step 4) and conversion
 text, and the SQL and its parameters are kept in the `ToolResult`. The tool gets a read-only
 DuckDB connection from its caller and never opens one itself. The tool tests and, later, the
-harness tests use the `sample_database` builder added in Step 4.
+harness tests use the `sample_database` builder added in Step 4. The user, counterparty and
+permission checks are one helper that returns either the counterparty id or the reason it may not
+be used. Each found row's stored `amount_usd` is checked against converting its `amount` by its
+unit, and a mismatch raises an error rather than producing a total.
 
-Files (2): `tools/exposures.py` and `tools/tests/test_exposures.py`. Estimated size: about 330
-lines, roughly half of them tests.
+Files (2): `tools/exposures.py` and `tools/tests/test_exposures.py`. Size: about 330 lines,
+roughly half of them tests.
 
 The step is done when the tool returns the expected finding for every exposure case:
 
@@ -190,7 +193,8 @@ The step is done when the tool returns the expected finding for every exposure c
 - X-2: 1,200,000 USD from EXP-001.
 - X-3: `unknown_counterparty`.
 
-An unknown user gives `unknown_user`, and an ambiguous name gives `ambiguous_counterparty`.
+An unknown user gives `unknown_user`, and an ambiguous name gives `ambiguous_counterparty`. A test
+drops the exposures table before a denied lookup, to show the denial never reads it.
 Every citation must pass the independent check, and the gate must pass.
 
 ## Step 6: Model interface and the scripted model
