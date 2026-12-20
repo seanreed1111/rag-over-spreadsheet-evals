@@ -51,11 +51,12 @@ or dropping tests.
 - [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (done)
 - [Step 31: The retry policy](#step-31-the-retry-policy) (done)
 - [Step 32: The Mistral client](#step-32-the-mistral-client) (done)
-- [Step 33: Each model call recorded in the run](#step-33-each-model-call-recorded-in-the-run) (not-started)
-- [Step 34: Traces, with redaction](#step-34-traces-with-redaction) (not-started)
-- [Step 35: The `ask` command](#step-35-the-ask-command) (not-started)
-- [Step 36: `evaluate --live`](#step-36-evaluate---live) (not-started)
-- [Step 37: Live tests and the first real eval report](#step-37-live-tests-and-the-first-real-eval-report) (not-started)
+- [Step 33: The client reports each call's attempts, status and tokens](#step-33-the-client-reports-each-calls-attempts-status-and-tokens) (not-started)
+- [Step 34: Each model call recorded in the run](#step-34-each-model-call-recorded-in-the-run) (not-started)
+- [Step 35: Traces, with redaction](#step-35-traces-with-redaction) (not-started)
+- [Step 36: The `ask` command](#step-36-the-ask-command) (not-started)
+- [Step 37: `evaluate --live`](#step-37-evaluate---live) (not-started)
+- [Step 38: Live tests and the first real eval report](#step-38-live-tests-and-the-first-real-eval-report) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -942,28 +943,46 @@ bearer header, a 429 with `Retry-After` retried after the given delay, a 5xx ret
 succeeding, a 400 not retried, repeated timeouts ending in `ModelTimeoutError`, and the fake key
 absent from every error message. The gate must pass.
 
-## Step 33: Each model call recorded in the run
+## Step 33: The client reports each call's attempts, status and tokens
+
+**Status:** not-started
+
+Split from the old Step 33, which needed six files. `ModelOutput` gains what only the client
+knows about a call: how many attempts it took, the HTTP status of the reply, and the token usage
+(`prompt_tokens`, `completion_tokens`, `total_tokens`, as `docs/mistral-findings.md` found them),
+in a small `TokenUsage` model. `MistralClient` fills them in; the scripted model keeps the
+defaults (one attempt, no status, no usage). Latency is not here: the run loop measures it around
+each call, the same way for both models.
+
+Files (3): `model/base.py`, `model/client.py` and `model/tests/test_client.py`. Size: about 80
+lines.
+
+The step is done when tests show a reply after a 429 and a 503 reporting three attempts and
+status 200, the usage read from the reply, a reply without usage giving none, and the scripted
+model's outputs unchanged. The gate must pass.
+
+## Step 34: Each model call recorded in the run
 
 **Status:** not-started
 
 The trace (section 19) needs each model call's latency, status code, token counts and retries,
 the run's budget counts retries as well as repairs (section 12.2), and section 12.3 keeps every
-raw model output in the run state so a run can be replayed with `ScriptedModel`. This step adds a
-`ModelCall` record to the contracts (call kind, model id, attempts, latency, status code, token
-counts, whether it was a repair, and the raw text), has `ModelOutput` carry what the client
-measured, and has the run loop keep one `ModelCall` per call in the `RunRecord` and count every
+raw model output in the run state so a run can be replayed with `ScriptedModel`. Step 33 has the client report what it
+measured. This step adds a `ModelCallRecord` to the contracts (call kind, model id, attempts,
+latency, status code, token counts, whether it was a repair, and the raw text; the scripted
+model already has a `ModelCall` of its own, so the name differs) and has the run loop keep one `ModelCall` per call in the `RunRecord` and count every
 attempt against `max_model_calls`. The scripted model reports one attempt and no tokens. The raw
 text stays in memory: nothing in this step writes it anywhere.
 
-Files (5): `contracts/models.py`, `model/base.py`, `model/scripted.py`, `harness/run.py` and
-`harness/tests/test_run.py`. Size: about 150 lines.
+Files (3): `contracts/models.py`, `harness/run.py` and `harness/tests/test_run.py`. Size:
+about 130 lines.
 
 The step is done when tests show a KA-1 run with two `ModelCall` records in order, a repaired run
 with three and the repair marked, an output whose retries push the run past four attempts ending
 in `budget_exceeded`, and a recorded run replayed through `ScriptedModel` to the same answer. The
 gate must pass.
 
-## Step 34: Traces, with redaction
+## Step 35: Traces, with redaction
 
 **Status:** not-started
 
@@ -983,7 +1002,7 @@ explanation, quote or raw line text in the written JSON, the redaction filter re
 key and a bearer header in a log record (the unit test section 19 asks for), one line appended per
 run, and raw outputs written only when asked. The gate must pass.
 
-## Step 35: The `ask` command
+## Step 36: The `ask` command
 
 **Status:** not-started
 
@@ -1005,7 +1024,7 @@ The step is done when tests, with `MistralClient` given a MockTransport, show KA
 its value and both citations, a missing key exiting with code 1 and the `with-mistral` message before any request, a
 missing database naming `sheet-rag ingest`, and a trace line written. The gate must pass.
 
-## Step 36: `evaluate --live`
+## Step 37: `evaluate --live`
 
 **Status:** not-started
 
@@ -1022,7 +1041,7 @@ The step is done when a test with a MockTransport client shows `--live` writing 
 returned model id, the budgets and the retrieval settings, `--live` without a key exiting with the
 `with-mistral` message before any request, and the scripted eval's counts unchanged. The gate must pass.
 
-## Step 37: Live tests and the first real eval report
+## Step 38: Live tests and the first real eval report
 
 **Status:** not-started
 
