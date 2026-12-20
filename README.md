@@ -11,8 +11,8 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 ## What it does today
 
-Lessons 1 to 4 are complete, and lesson 5 (the real model) is under way: its client, prompts,
-retries and settings exist and are tested, but nothing calls Mistral yet. The project loads and
+Lessons 1 to 4 are complete, and lesson 5 (the real model) is under way: `sheet-rag ask` answers
+a question with Mistral, and the eval still runs with scripted models. The project loads and
 validates the spreadsheet data and the Markdown policies, and has a complete run loop: a model
 routes the question, code runs the tool and builds a cited answer. The eval runs every case
 through that loop with a scripted model, and all eleven cases pass every stage, with no
@@ -107,11 +107,18 @@ must-not-ship hits.
   backoff and honors `Retry-After` (`model/retry.py`). Each output reports its attempts, HTTP
   status and token counts. It is tested against a mock transport; the API findings it is built
   on are in [docs/mistral-findings.md](docs/mistral-findings.md).
+- **`sheet-rag ask "QUESTION" --user NAME`.** Answers one question with Mistral and prints the
+  full answer as JSON, citations included. It needs the key, so it runs as
+  `~/.local/bin/with-mistral uv run sheet-rag ask ...`; without the wrapper it stops before doing
+  any work and says so. It reads the database `sheet-rag ingest` wrote, and appends a trace of
+  the run to `artifacts/traces/<date>.jsonl`: the tool and its arguments, evidence ids, SQL,
+  each model call's latency, status, tokens and retries, and the outcome, but never the key,
+  document text or the explanation (`harness/trace.py`). `--record` also writes the raw model
+  outputs, so the run can be replayed with the scripted model.
 - **Answer-contract scenarios.** `harness/tests/bdd/features/answer_contract.feature` states
   the contract for each exposure case (KA-1 to KA-4, X-1 to X-3) in Gherkin: status, reason,
   value, independently verified citations and where they point.
-- **Not yet:** the rest of lesson 5: recording each model call in the run, traces, the `ask`
-  command and a live eval against Mistral. Then lesson 6 XLSX through Docling, and lesson 7
+- **Not yet:** the rest of lesson 5, the eval against the live model. Then lesson 6 XLSX through Docling, and lesson 7
   the XLSX trap fixtures.
 
 ## Current eval score
@@ -148,6 +155,7 @@ uv sync                                   # install (editable) with dev and eval
 uv run sheet-rag ingest                   # load + validate sources.toml into DuckDB
 uv run sheet-rag inspect data/exposures.csv   # what the loader sees, line by line
 uv run sheet-rag evaluate                 # run the eval: --format csv|xlsx|both
+~/.local/bin/with-mistral uv run sheet-rag ask "What was our total exposure to Acme Corp on 2026-12-31?" --user sean
 uv run pytest                             # tests live next to the code in src/**/tests/
 uv run ruff format . && uv run ruff check . && uv run ty check
 ```
