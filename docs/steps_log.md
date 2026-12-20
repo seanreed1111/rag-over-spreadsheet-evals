@@ -71,9 +71,28 @@ or dropping tests.
 - [Step 50: The openpyxl citation check](#step-50-the-openpyxl-citation-check) (done)
 - [Step 51: Verified XLSX provenance](#step-51-verified-xlsx-provenance) (not-started)
 - [Step 52: Format parity](#step-52-format-parity) (not-started)
-- [Step 53: The XLSX eval](#step-53-the-xlsx-eval) (not-started)
+- [Step 53: Parity in the eval reports](#step-53-parity-in-the-eval-reports) (not-started)
 - [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (not-started)
 - [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (not-started)
+- [Step 56: The `report` command](#step-56-the-report-command) (not-started)
+- [Step 57: The trap harness and `typed_cells.xlsx`](#step-57-the-trap-harness-and-typed_cellsxlsx) (not-started)
+- [Step 58: Header offsets: `offset_header.xlsx` and `merged_title.xlsx`](#step-58-header-offsets-offset_headerxlsx-and-merged_titlexlsx) (not-started)
+- [Step 59: Two tables on one sheet: `two_tables.xlsx`](#step-59-two-tables-on-one-sheet-two_tablesxlsx) (not-started)
+- [Step 60: Blank rows inside a table: `blank_rows.xlsx`](#step-60-blank-rows-inside-a-table-blank_rowsxlsx) (not-started)
+- [Step 61: Text numbers: `text_numbers.xlsx`](#step-61-text-numbers-text_numbersxlsx) (not-started)
+- [Step 62: Formulas with a cached value: `formula_cached.xlsx`](#step-62-formulas-with-a-cached-value-formula_cachedxlsx) (not-started)
+- [Step 63: Formulas with no cached value: `formula_uncached.xlsx`](#step-63-formulas-with-no-cached-value-formula_uncachedxlsx) (not-started)
+- [Step 64: Hidden sheets: `hidden_sheet.xlsx`](#step-64-hidden-sheets-hidden_sheetxlsx) (not-started)
+- [Step 65: Conflicting duplicates: `duplicate_conflict.xlsx`](#step-65-conflicting-duplicates-duplicate_conflictxlsx) (not-started)
+- [Step 66: Lesson 7 findings and limitations](#step-66-lesson-7-findings-and-limitations) (not-started)
+- [Step 67: Docling's CSV input next to the native loader](#step-67-doclings-csv-input-next-to-the-native-loader) (not-started)
+- [Step 68: Hold-out cases](#step-68-hold-out-cases) (not-started)
+- [Step 69: `mistral-embed` embeddings](#step-69-mistral-embed-embeddings) (not-started)
+- [Step 70: Vector search next to BM25](#step-70-vector-search-next-to-bm25) (not-started)
+- [Step 71: Keep or drop vector search](#step-71-keep-or-drop-vector-search) (not-started)
+- [Step 72: The LLM judge](#step-72-the-llm-judge) (not-started)
+- [Step 73: Calibrating the judge against your labels](#step-73-calibrating-the-judge-against-your-labels) (not-started)
+- [Step 74: Definition of done](#step-74-definition-of-done) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1380,20 +1399,25 @@ Files (2): `evaluation/parity.py` and `evaluation/tests/test_parity.py`. Size: a
 The step is done when tests show the two manifests at parity, and a workbook with one changed
 amount and one missing row failing with both differences named. The gate must pass.
 
-## Step 53: The XLSX eval
+## Step 53: Parity in the eval reports
 
 **Status:** not-started
 
-With the loader, store and checks in place, `sheet-rag evaluate --format xlsx` and `both` run
-the XLSX cases instead of scoring them as not run. Step 49 already builds the practice workbook
-when it is missing, so this step writes the parity result into both reports for `both`. The
-expected locations already name logical rows, so the cases need no change.
+Most of what this step first planned is already done: since Steps 48 to 50, `sheet-rag evaluate
+--format xlsx` and `both` ingest the workbook, run the XLSX cases and verify their citations,
+and the scripted XLSX eval scores 11/11 on every stage. What is left is section 15.7's parity
+result. For `--format both`, `evaluate` runs Step 52's parity check once and writes its summary
+into the `parity` field of both reports. A parity failure fails the run, like a must-not-ship
+hit. A single-format run leaves `parity` empty, because it has nothing to compare against. The
+runner gains one function that takes the two manifests and returns the summary, so `cli.py`
+only calls it and prints the line.
 
-Files (3): `cli.py`, `tests/test_cli.py` and `evaluation/runner.py`. Size: about 120 lines.
+Files (3): `evaluation/runner.py`, `evaluation/tests/test_runner.py` and `tests/test_cli.py`,
+plus `cli.py` if the call does not fit in the existing loop (then 4). Size: about 100 lines.
 
 The step is done when the CLI test for `--format both` shows 11/11 on every stage for both
-formats with no must-not-ship hits and parity passing in the reports, and every XLSX citation
-verifies against openpyxl. The gate must pass.
+formats, no must-not-ship hits, and parity passing in both reports, and a test shows a
+parity failure failing the run with the difference named. The gate must pass.
 
 ## Step 54: `inspect` for XLSX
 
@@ -1426,3 +1450,357 @@ Files (1): `README.md`. Size: about 40 lines.
 
 The step is done when the live reports for both formats are written and their counts are in
 the README, which meets lesson 6's exit check and leaves lesson 7's trap workbooks.
+
+## Step 56: The `report` command
+
+**Status:** not-started
+
+Section 17 lists `sheet-rag report [OLD.json NEW.json]`, and section 15.7 says it compares two
+eval reports and lists the cases whose stage results or citations changed. With one argument it
+summarizes a report: format, model id, stage counts with denominators, must-not-ship hits and
+parity. With two it prints the reports' differences case by case: a stage that flipped, a
+citation added, dropped or moved to another location, a changed status or value. The comparison
+is a pure function over two `EvalReport`s in `evaluation/compare.py`. The command is a thin
+`commands/report.py`, in the pattern of Step 42.
+
+Files (5): `evaluation/compare.py`, `evaluation/tests/test_compare.py`, `commands/report.py`,
+`commands/tests/test_report.py` and `cli.py`. Size: about 260 lines.
+
+The step is done when tests show one report summarized, two identical reports reported as
+unchanged, and a changed stage, a dropped citation and a changed value each named under its
+case. Running it on the CSV and XLSX reports from Step 55 must show no differences in status,
+value or source ids, only in locations. The gate must pass.
+
+## Step 57: The trap harness and `typed_cells.xlsx`
+
+**Status:** not-started
+
+Lesson 7 adds section 15.4's trap workbooks one at a time, each as a scenario in
+`sources/tests/bdd/features/xlsx_traps.feature`. This step builds the harness and the first
+trap. The steps module builds each fixture into a session-scoped temporary folder (never into
+`artifacts/`), writes a small manifest for it, ingests it, and checks the outcome. The two
+outcomes are parity with the CSV tables through Step 52's check, or an ingestion error whose
+text the scenario names. The fixture's manifest settings (`header_row`, `range`, sheet names)
+sit in one table in the steps module, next to the scenario that uses them.
+
+The first trap is `typed_cells.xlsx`: `amount` as real numbers and `as_of` as real dates. Docling
+gives display text, so this shows whether a number arrives as `1500000` or `1500000.0`, and a
+date as `2026-12-31` or with a time. If the loader's text does not normalize to the CSV values,
+the normalization goes in the XLSX loader, and the change is recorded in
+`docs/docling-findings.md` (a sixth file would mean splitting the step).
+
+Files (5): `evaluation/xlsx_fixtures.py` (the new builder and its `FIXTURES` entry),
+`sources/tests/bdd/features/xlsx_traps.feature`, `sources/tests/bdd/steps/xlsx_traps.py`,
+`sources/tests/bdd/test_xlsx_traps.py`, and `sources/xlsx_loader.py` only if normalization is
+needed (otherwise `evaluation/tests/test_xlsx_fixtures.py`). Size: about 250 lines.
+
+The step is done when the `typed_cells.xlsx` scenario reaches parity with the CSV tables, and
+`sheet-rag fixtures build` writes it to `artifacts/fixtures/xlsx/`. The gate must pass.
+
+## Step 58: Header offsets: `offset_header.xlsx` and `merged_title.xlsx`
+
+**Status:** not-started
+
+Two traps that move the header down the sheet. `offset_header.xlsx` has two title rows above the
+header, so the manifest sets `header_row = 3`, and the loaded rows' cell ranges must start at
+row 4. `merged_title.xlsx` has a merged title cell across the table's width above the header.
+Step 43 found that Docling turns such a title into a text item, not a table row, so it should
+never be read as data. Both are expected to pass without loader changes. If one does not, the
+step stops at a failing scenario and a decision, rather than patching the loader in a trap step.
+
+Files (4): `evaluation/xlsx_fixtures.py`, `evaluation/tests/test_xlsx_fixtures.py`,
+`sources/tests/bdd/features/xlsx_traps.feature` and `sources/tests/bdd/steps/xlsx_traps.py`.
+Size: about 160 lines.
+
+The step is done when both scenarios reach parity, the `offset_header` scenario checks that the
+first exposure row's range is on row 4, and every loaded range still verifies against openpyxl.
+The gate must pass.
+
+## Step 59: Two tables on one sheet: `two_tables.xlsx`
+
+**Status:** not-started
+
+`two_tables.xlsx` puts `snapshots` and `user_desks` side by side on one sheet, with a blank
+column between them. Step 43 found that a blank column splits Docling's tables, so each manifest
+entry names the same sheet with its own `range`, and Step 45's selection picks the one table
+inside each range. The scenario also checks the negative case: the same sheet named with no
+`range` fails with an error saying it holds two tables.
+
+Files (4): `evaluation/xlsx_fixtures.py`, `evaluation/tests/test_xlsx_fixtures.py`,
+`sources/tests/bdd/features/xlsx_traps.feature` and `sources/tests/bdd/steps/xlsx_traps.py`.
+Size: about 140 lines.
+
+The step is done when the scenario reaches parity with a `range` per table, the no-range
+manifest fails with both tables named, and the ranges verify against openpyxl. The gate must
+pass.
+
+## Step 60: Blank rows inside a table: `blank_rows.xlsx`
+
+**Status:** not-started
+
+Blocked on Decision 27, which needs your choice first. Docling ends a table at a blank row, so
+`blank_rows.xlsx` (blank rows inside `exposures`) arrives as two or more tables. Section 15.4
+expects parity, with the blank rows reported and not loaded. Under option 1 the loader joins
+tables in the sheet that share the same columns and are separated only by blank rows. Under
+option 2 it joins every table inside the manifest's `range`. Under option 3 it fails, naming the
+sheet and the gap, and the scenario expects that error instead of parity. The joining, if any,
+is a small function in the XLSX loader with its own unit tests.
+
+Files (5): `sources/xlsx_loader.py`, `sources/tests/test_xlsx_loader.py`,
+`evaluation/xlsx_fixtures.py`, `sources/tests/bdd/features/xlsx_traps.feature` and
+`sources/tests/bdd/steps/xlsx_traps.py`. Size: about 220 lines.
+
+The step is done when the scenario passes in the way Decision 27 chose, the blank rows appear in
+the ingestion report as `blank_rows.xlsx!exposures row N`, and the loaded ranges verify against
+openpyxl. The gate must pass.
+
+## Step 61: Text numbers: `text_numbers.xlsx`
+
+**Status:** not-started
+
+`text_numbers.xlsx` stores amounts as text with thousands separators (`"1,500,000"`). Section
+15.4 expects parity after normalization, recorded in the report. The CSV path never sees a
+separator, so this is a new rule in ingest validation. The rule strips a comma only when it is a
+thousands separator (digits grouped in threes), and the ingestion report counts the cells
+normalized this way, as it counts unit conversions. Anything else with a comma (`1,50`) stays an
+error. The rule is applied to both formats, so CSV and XLSX keep one validation path.
+
+Files (5): `ingest/validate.py`, `ingest/tests/test_validate.py`, `ingest/report.py`,
+`evaluation/xlsx_fixtures.py` and `sources/tests/bdd/features/xlsx_traps.feature`, with the
+steps module if the scenario needs a new step phrase (then the fixtures test waits for the next
+step). Size: about 200 lines.
+
+The step is done when the scenario reaches parity, the ingestion report says how many amounts
+were normalized, and unit tests show `1,500,000` accepted and `1,50`, `15,00,000` and `1.500.000`
+rejected with the cell named. The gate must pass.
+
+## Step 62: Formulas with a cached value: `formula_cached.xlsx`
+
+**Status:** not-started
+
+`formula_cached.xlsx` holds EXP-003's `amount` as `=250` with the cached value 250 saved in the
+file. openpyxl writes formulas without cached values, so the builder must write the cache
+itself. Step 43 found that Docling reads with `data_only=True`, so it should get `250` and reach
+parity. The step first checks how the cache can be written (for example by editing the sheet XML
+after openpyxl saves it). If that cannot be done without a spreadsheet program, the trap is
+recorded as untestable here in a decision, never faked.
+
+Files (4): `evaluation/xlsx_fixtures.py`, `evaluation/tests/test_xlsx_fixtures.py`,
+`sources/tests/bdd/features/xlsx_traps.feature` and `sources/tests/bdd/steps/xlsx_traps.py`.
+Size: about 150 lines.
+
+The step is done when the scenario reaches parity with EXP-003 converted to 250,000 USD, and a
+fixture test proves the workbook holds both the formula and its cached value. The gate must
+pass.
+
+## Step 63: Formulas with no cached value: `formula_uncached.xlsx`
+
+**Status:** not-started
+
+Blocked on Decision 26, which needs your choice first. A formula with no cached value arrives from
+Docling as an empty cell. Section 15.4 expects an ingestion error that names the cell. Option 1
+adds an openpyxl pass to the loader to list formula cells. That would put openpyxl in
+`sheet_rag.sources`, which the TID251 rule forbids, so it would also change that rule and section
+22's statement. Option 2 checks in `evaluation` after ingestion. Option 3 accepts the typed
+schema's `amount is empty` error and records the limit. The scenario expects whichever error the
+decision chose.
+
+Files (up to 5): `evaluation/xlsx_fixtures.py`, `sources/tests/bdd/features/xlsx_traps.feature`,
+`sources/tests/bdd/steps/xlsx_traps.py`, and for options 1 or 2 the module that does the check
+and its tests (`pyproject.toml` too under option 1, so its tests would move to a step of their
+own). Size: about 80 to 220 lines, depending on the option.
+
+The step is done when the scenario fails ingestion with the error the decision chose, and no
+empty or zero amount is ever stored. The gate must pass.
+
+## Step 64: Hidden sheets: `hidden_sheet.xlsx`
+
+**Status:** not-started
+
+`hidden_sheet.xlsx` adds a hidden sheet with conflicting exposures. Step 43 found that Docling
+includes hidden sheets and does not mark them. The loader only reads the sheets the manifest
+names, so the hidden sheet is ignored unless named. The scenario checks both sides: parity when
+the manifest names only the visible sheets, and the hidden sheet's rows loaded when the manifest
+names it on purpose. `inspect` cannot flag the sheet as hidden from Docling's output, and that
+limit goes into `docs/docling-findings.md`.
+
+Files (5): `evaluation/xlsx_fixtures.py`, `evaluation/tests/test_xlsx_fixtures.py`,
+`sources/tests/bdd/features/xlsx_traps.feature`, `sources/tests/bdd/steps/xlsx_traps.py` and
+`docs/docling-findings.md`. Size: about 140 lines.
+
+The step is done when both scenarios pass and the findings note the limit. The gate must pass.
+
+## Step 65: Conflicting duplicates: `duplicate_conflict.xlsx`
+
+**Status:** not-started
+
+`duplicate_conflict.xlsx` maps `CP-001` to two different desks. Ingest validation already fails
+on conflicting duplicates for CSV (section 9). Section 15.4 expects the XLSX error to give both
+locations, as `file!sheet!range`, instead of CSV line numbers. If the validation message is
+written from CSV line numbers alone, it changes to use each row's location label. That is
+one function shared by both formats.
+
+Files (5): `ingest/validate.py`, `ingest/tests/test_validate.py`, `evaluation/xlsx_fixtures.py`,
+`sources/tests/bdd/features/xlsx_traps.feature` and `sources/tests/bdd/steps/xlsx_traps.py`.
+Size: about 150 lines.
+
+The step is done when the scenario fails ingestion with both cell ranges named, and the CSV
+duplicate tests still name line numbers. The gate must pass.
+
+## Step 66: Lesson 7 findings and limitations
+
+**Status:** not-started
+
+Lesson 7's exit check: every trap scenario passes, and findings and limitations are recorded.
+This step runs the full trap feature and `sheet-rag fixtures build` (which now writes all eleven
+workbooks), runs `sheet-rag inspect` on each, and writes up what each trap showed. That goes in
+`docs/docling-findings.md` (per trap: what Docling gave and what the project does about it) and
+in the README's limitations section. No code changes. A trap that surprised us becomes a step of
+its own.
+
+Files (2): `docs/docling-findings.md` and `README.md`. Size: about 120 lines.
+
+The step is done when every scenario in `xlsx_traps.feature` passes, each trap has a findings
+entry, and the README lists the limitations. This meets lesson 7's exit check.
+
+## Step 67: Docling's CSV input next to the native loader
+
+**Status:** not-started
+
+Lesson 8 is optional, and its steps are done only if you choose them. This first one runs the
+four CSVs through Docling's CSV input and compares the result with the native loader, as section
+21 asks: whether the values match, and what is lost (line numbers, blank cells, quoting).
+`evaluation/docling_csv.py` loads a CSV through `DocumentConverter` (CSV format only) and
+returns rows in the same shape as the native loader. Its test compares the two for every table
+and asserts on the known differences, so a change in Docling shows up as a failing test. The
+comparison, not a new loader, is the deliverable.
+
+Files (3): `evaluation/docling_csv.py`, `evaluation/tests/test_docling_csv.py` and
+`docs/docling-findings.md`. Size: about 180 lines.
+
+The step is done when the test runs over all four tables and the findings list what Docling's
+CSV path keeps and loses. The gate must pass.
+
+## Step 68: Hold-out cases
+
+**Status:** not-started
+
+Section 21 asks for hold-out cases written after tuning and reported separately, so the eval
+score is not only measured on the cases the prompts were tuned against. You write the questions,
+because cases written by the same agent that tuned the prompts are not a real hold-out. This step
+adds the plumbing: `evals/holdout_cases.csv` (same columns as `extra_cases.csv`), loaded by
+`evaluation/cases.py` with a `holdout` flag, and the report's stage counts split into tuned and
+hold-out. Until you have written cases, the file holds only its header and the report shows 0
+hold-out cases.
+
+Files (4): `evaluation/cases.py`, `evaluation/tests/test_cases.py`, `evaluation/report.py` and
+`evals/holdout_cases.csv`. Size: about 160 lines.
+
+The step is done when a test with one sample hold-out case shows it scored and counted apart
+from the tuned cases, and an empty hold-out file changes nothing in today's report. The gate
+must pass.
+
+## Step 69: `mistral-embed` embeddings
+
+**Status:** not-started
+
+The first of three steps for section 21's vector search, which is kept only if the eval report
+shows a retrieval gain on labeled cases. This step adds an embedding client next to the chat
+client: `model/embed.py` calls Mistral's embeddings endpoint through the existing httpx client
+and retry policy, with `mistral-embed` as a setting. It caches each passage's vector under
+`artifacts/` by the passage's hash. The API key is used only through `with-mistral`, as in
+lesson 5, and tests use a fake transport. Before coding, a decision records how vectors are
+stored and compared: in DuckDB's array functions, or by adding numpy with `uv add`.
+
+Files (3): `model/embed.py`, `model/tests/test_embed.py` and `config.py`. Size: about 200 lines.
+
+The step is done when tests show a request built correctly, a cached vector reused without a
+call, a transient error retried, and no key or passage text in the traces. A live test (marked
+`live`) embeds one passage. The gate must pass.
+
+## Step 70: Vector search next to BM25
+
+**Status:** not-started
+
+`search_policy` gains a vector ranking from Step 69's embeddings, combined with BM25 by
+reciprocal rank fusion, behind a `retrieval` setting (`bm25`, `vector` or `hybrid`, default
+`bm25`). The fused ranking lives in its own module next to the BM25 index, and the tool only
+chooses which one to call. The citations and the injection handling from lesson 4 do not change.
+
+Files (4): `tools/vector_index.py`, `tools/tests/test_vector_index.py`, `tools/search_policy.py`
+and `config.py`. Size: about 220 lines.
+
+The step is done when tests with fixed vectors show the fused order, the `bm25` setting matching
+today's results exactly, and the report recording which retrieval was used. The gate must pass.
+
+## Step 71: Keep or drop vector search
+
+**Status:** not-started
+
+This step runs the live eval with `bm25` and with `hybrid`, and compares the two reports with
+Step 56's `report` command. The comparison looks at retrieval on the labeled policy cases (KA-5,
+X-5 and any hold-out policy cases). A decision records the counts and the choice. If hybrid shows
+no gain, the default stays `bm25`, and the vector code either stays as an option or is removed,
+as the decision says.
+
+Files (2): `README.md` and `config.py` (only if the default changes). Size: about 40 lines.
+
+The step is done when both reports are written, the decision is resolved with their counts,
+and the README states which retrieval the eval score uses.
+
+## Step 72: The LLM judge
+
+**Status:** not-started
+
+Section 15.8: a judge for explanation quality only (clear, answers the question, makes no claims
+beyond the evidence), never for numbers, statuses or citations. `evaluation/judge.py` sends a
+rubric prompt with the question, the answer's explanation and its cited quotes to the same
+Mistral client. It returns a typed verdict (`pass`/`fail` with a reason), parsed with Pydantic.
+The judge is off by default (`evaluate --judge`), and its verdicts are written to the report
+beside each case, apart from the stages, so it can never change a stage score.
+
+Files (4): `evaluation/judge.py`, `evaluation/tests/test_judge.py`, `evaluation/runner.py` and
+`cli.py`. Size: about 240 lines.
+
+The step is done when tests with a scripted model show a verdict parsed and recorded, a
+malformed verdict recorded as an error and not a pass, and the stage counts unchanged with the
+judge on. A live test (marked `live`) judges one case. The gate must pass.
+
+## Step 73: Calibrating the judge against your labels
+
+**Status:** not-started
+
+Before the judge is trusted, you label explanations by hand in `evals/human_labels.csv`
+(case_id, format, pass/fail, note). The labels have to be yours, because the point is to measure
+the judge against a human. This step compares the judge's verdicts on the same answers with your
+labels. It reports agreement and the false-pass rate (how often the judge passes what you
+failed), and lists each false pass. `evaluation/calibration.py` does the comparison as a pure
+function, and the report prints it when the labels file exists.
+
+Files (4): `evaluation/calibration.py`, `evaluation/tests/test_calibration.py`,
+`evaluation/report.py` and `evals/human_labels.csv` (header only until you label). Size: about
+160 lines.
+
+The step is done when tests with sample labels show agreement and the false-pass rate computed
+and each false pass listed, and the README says whether the judge is trusted, with the numbers.
+The gate must pass.
+
+## Step 74: Definition of done
+
+**Status:** not-started
+
+A last pass over section 22's list, item by item, without new features. It checks all 11 cases in
+both formats with scripted models, the live counts with denominators and model id, parity and
+every trap, citations on every `answered` and `absent` answer, and no must-not-ship hits. It
+checks that arithmetic, units, dates and permissions are done in code with unit tests, that KA-6
+fails with `model_timeout` and budgets are enforced, and that traces hold no key or document
+text. It checks that openpyxl is confined by ruff and pandas is absent, and that `uv run
+pytest`, ruff, ty and `uv build` (no `tests/` folders in the wheel or sdist) all pass. Each item
+gets one sentence of evidence in the README, and any gap becomes a step of its own rather than
+being fixed here. Decision 25's deadline (switch the model before 2027-04-30) is restated in the
+README.
+
+Files (1): `README.md`. Size: about 60 lines.
+
+The step is done when every item in section 22 has its evidence in the README, or a step that
+closes the gap.
