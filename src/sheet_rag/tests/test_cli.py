@@ -24,8 +24,8 @@ FAKE_KEY = "mstrlK4vQ9xT2bLmFAKEFAKEFAKEp7RzW3nYc8HdJ5"
 # POL-003's first sentence (`POL-003:3-4`). Both are answered with no value, as expected, and
 # every citation re-reads from its file. KA-6 expects `failed`, so every case is `completed`.
 # On a fresh project copy, `evaluate` builds the missing practice workbook (Decision 29) and runs
-# the XLSX cases. They pass every stage but one: the four cases citing exposure or snapshot rows
-# cannot have their XLSX citations verified until the openpyxl check (Step 50).
+# the XLSX cases. Their citations name sheets and cell ranges, re-read with openpyxl (Step 50),
+# and map to the same logical locations, so XLSX passes every stage too.
 CSV_COUNTS = dict.fromkeys(
     [
         "parse",
@@ -41,7 +41,7 @@ CSV_COUNTS = dict.fromkeys(
     ],
     "11/11",
 )
-XLSX_COUNTS = CSV_COUNTS | {"citation_verified": "7/11"}
+XLSX_COUNTS = CSV_COUNTS
 
 
 def _invoke(*args: str) -> str:

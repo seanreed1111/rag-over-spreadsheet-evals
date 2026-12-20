@@ -68,7 +68,7 @@ or dropping tests.
 - [Step 47: XLSX citations rebuilt from the store](#step-47-xlsx-citations-rebuilt-from-the-store) (done)
 - [Step 48: Ingesting the workbook](#step-48-ingesting-the-workbook) (done)
 - [Step 49: Building a missing fixture before loading it](#step-49-building-a-missing-fixture-before-loading-it) (done)
-- [Step 50: The openpyxl citation check](#step-50-the-openpyxl-citation-check) (not-started)
+- [Step 50: The openpyxl citation check](#step-50-the-openpyxl-citation-check) (done)
 - [Step 51: Verified XLSX provenance](#step-51-verified-xlsx-provenance) (not-started)
 - [Step 52: Format parity](#step-52-format-parity) (not-started)
 - [Step 53: The XLSX eval](#step-53-the-xlsx-eval) (not-started)
@@ -1331,7 +1331,7 @@ The gate must pass.
 
 ## Step 50: The openpyxl citation check
 
-**Status:** not-started
+**Status:** done
 
 Section 13.2 checks an `XlsxLocation` without the project's loaders: open the workbook with
 openpyxl (`data_only=True`), read `sheet!cell_range`, and compare cell by cell after the same
@@ -1342,6 +1342,8 @@ becomes keyed by file and sheet, because every table lives in the same workbook.
 Files (4): `evaluation/citations.py`, `evaluation/tests/test_citations.py`,
 `evaluation/runner.py` (the checker for a manifest) and `cli.py` (`ingest`'s location check).
 Size: about 180 lines.
+
+As built: `_verify_xlsx` parses the range with openpyxl's `range_boundaries` and requires one row. It opens the workbook read-only with `data_only=True`, checks the sheet exists, reads the row and compares it cell by cell with `cell_values`. The cells are turned into text by the module's own `_cell_text`, which shares no code with the loaders: text as is, empty as "", whole numbers without `.0`, and dates or midnight datetimes as ISO dates. Its label always names the range, even while the location is `table_level`. `verify_citation` also requires an XLSX quote to equal the cells joined with commas. Instead of changing the map's key type, which would have touched six constructors, `table_files` stays a string map whose key is the file for CSV and `file!sheet` for XLSX, as `source_key` and `table_map(manifest)` build it. The runner uses `table_map`, and the CSV-only test constructors are unchanged. `cli.py` needed no change, because `ingest` already calls `verify_location`. The fourth file is `tests/test_cli.py`, whose both-format test now expects XLSX to pass every stage. Results: `ingest --sources sources.xlsx.toml` verifies 11/11 row locations, and the scripted XLSX eval is 11/11 on every stage with no must-not-ship hits.
 
 The step is done when tests show a correct XLSX citation passing, a wrong range, a changed cell
 and a wrong sheet each failing with a clear detail, `exposures:EXP-002` coming from an XLSX

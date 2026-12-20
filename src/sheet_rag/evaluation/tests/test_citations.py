@@ -1,8 +1,10 @@
 """Tests for the independent citation verifier."""
 
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
+from openpyxl import Workbook, load_workbook
 
 from sheet_rag.contracts.models import (
     Citation,
@@ -11,8 +13,15 @@ from sheet_rag.contracts.models import (
     TableName,
     XlsxLocation,
 )
-from sheet_rag.evaluation.citations import CitationChecker, verify_citation, verify_location
+from sheet_rag.evaluation.citations import (
+    CitationChecker,
+    table_map,
+    verify_citation,
+    verify_location,
+)
+from sheet_rag.evaluation.xlsx_fixtures import build_practice
 from sheet_rag.ingest.pipeline import ingest
+from sheet_rag.sources.manifest import load_manifest
 from sheet_rag.sources.policy_loader import load_policies
 from sheet_rag.tests.builders import EXP_002_LINE, csv_citation
 
@@ -172,3 +181,96 @@ def test_rows_and_two_documents_each_keep_their_own_location(checker: CitationCh
         "POL-001:3-3",
         "POL-002:3-4",
     }
+
+
+# --- XLSX: re-read with openpyxl -------------------------------------------------------------
+
+EXP_002_CELLS = EXP_002_LINE.split(",")
+
+
+@pytest.fixture
+def book(pytestconfig: pytest.Config, tmp_path: Path) -> Path:
+    """A project folder holding practice.xlsx as `book.xlsx`."""
+    built = build_practice(pytestconfig.rootpath / "data", tmp_path)
+    built.rename(tmp_path / "book.xlsx")
+    return tmp_path
+
+
+def _xlsx(
+    cell_range: str = "A3:E3", sheet: str = "exposures", cells: list[str] | None = None
+) -> Citation:
+    location = XlsxLocation(
+        file="book.xlsx",
+        sheet=sheet,
+        cell_range=cell_range,
+        cell_values=EXP_002_CELLS if cells is None else cells,
+        provenance_status="table_level",
+    )
+    return Citation(source_id="EXP-002", location=location, quote=",".join(location.cell_values))
+
+
+def test_an_xlsx_citation_maps_to_its_table_and_passes(book: Path) -> None:
+    checker = CitationChecker(project_root=book, table_files={"book.xlsx!exposures": "exposures"})
+    report = checker.check(_xlsx())
+    assert report.logical == "exposures:EXP-002"
+    assert report.check.passed, report.check.detail
+    assert report.check.label == "book.xlsx!exposures!A3:E3"
+
+
+@pytest.mark.parametrize(
+    ("citation", "detail"),
+    [
+        (_xlsx("A4:E4"), "workbook has ['EXP-003'"),
+        (_xlsx(sheet="Exposures"), "the workbook has no such sheet"),
+        (_xlsx("A3:E4"), "a row citation covers one row"),
+        (_xlsx("not a range"), "not an A1 cell range"),
+        (_xlsx(cells=["EXP-002", "CP-001", "2026-12-31", "1500001", "USD"]), "workbook has"),
+    ],
+)
+def test_a_wrong_xlsx_citation_fails_with_a_clear_detail(
+    book: Path, citation: Citation, detail: str
+) -> None:
+    check = verify_citation(citation, book)
+    assert not check.passed
+    assert detail in check.detail
+
+
+def test_a_changed_cell_fails(book: Path) -> None:
+    workbook = load_workbook(book / "book.xlsx")
+    workbook["exposures"]["D3"] = "1600000"
+    workbook.save(book / "book.xlsx")
+    check = verify_citation(_xlsx(), book)
+    assert not check.passed
+    assert "'1600000'" in check.detail
+
+
+def test_an_xlsx_quote_must_be_the_cells_joined(book: Path) -> None:
+    citation = _xlsx().model_copy(update={"quote": "EXP-002 was 1500000"})
+    check = verify_citation(citation, book)
+    assert check.detail == "quote is not the cited cells joined with commas"
+
+
+def test_a_missing_workbook_cannot_be_read(tmp_path: Path) -> None:
+    check = verify_citation(_xlsx(), tmp_path)
+    assert not check.passed
+    assert check.detail.startswith("cannot read:")
+
+
+def test_typed_cells_compare_as_text(tmp_path: Path) -> None:
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "t"
+    midnight = datetime.fromisoformat("2026-09-30T00:00")
+    sheet.append([1500000, 250.0, 0.5, date(2026, 12, 31), midnight, None, "x"])
+    workbook.save(tmp_path / "book.xlsx")
+    cells = ["1500000", "250", "0.5", "2026-12-31", "2026-09-30", "", "x"]
+    assert verify_citation(_xlsx("A1:G1", "t", cells), tmp_path).passed
+
+
+def test_table_map_keys_xlsx_tables_by_file_and_sheet(pytestconfig: pytest.Config) -> None:
+    root = pytestconfig.rootpath
+    xlsx = table_map(load_manifest(root / "sources.xlsx.toml"))
+    assert xlsx["artifacts/fixtures/xlsx/practice.xlsx!exposures"] == "exposures"
+    assert len(xlsx) == 4
+    assert table_map(load_manifest(root / "sources.toml"))["data/exposures.csv"] == "exposures"

@@ -17,7 +17,7 @@ from uuid import uuid4
 import duckdb
 
 from sheet_rag.contracts.models import Case, CaseResult, FormatRun, Request, RunRecord
-from sheet_rag.evaluation.citations import CitationChecker
+from sheet_rag.evaluation.citations import CitationChecker, table_map
 from sheet_rag.evaluation.must_not_ship import must_not_ship
 from sheet_rag.evaluation.scoring import score_case
 from sheet_rag.harness.run import RunLimits, run_question
@@ -93,8 +93,7 @@ def policy_index(manifest_path: Path, *, top_k: int, min_score: float) -> Policy
 def citation_checker(manifest_path: Path) -> CitationChecker:
     """Checks citations against the manifest's files, which are relative to its folder."""
     manifest = load_manifest(manifest_path)
-    table_files = {spec.file: table for table, spec in manifest.tables.items()}
-    return CitationChecker(project_root=manifest_path.parent, table_files=table_files)
+    return CitationChecker(project_root=manifest_path.parent, table_files=table_map(manifest))
 
 
 @contextmanager
