@@ -35,7 +35,7 @@ or dropping tests.
 - [Step 14: Score `citation_verified` with the independent check](#step-14-score-citation_verified-with-the-independent-check) (done)
 - [Step 15: Must-not-ship checks](#step-15-must-not-ship-checks) (done)
 - [Step 16: BDD answer-contract scenarios](#step-16-bdd-answer-contract-scenarios) (done)
-- [Step 17: The policy loader](#step-17-the-policy-loader) (not-started)
+- [Step 17: The policy loader](#step-17-the-policy-loader) (done)
 - [Step 18: BM25 policy search](#step-18-bm25-policy-search) (not-started)
 - [Step 19: Wire the policy index into the run loop](#step-19-wire-the-policy-index-into-the-run-loop) (not-started)
 <!-- toc:end -->
@@ -519,7 +519,7 @@ pass every stage with citations, and the must-not-ship checks are clean.
 
 ## Step 17: The policy loader
 
-**Status:** not-started
+**Status:** done
 
 Lesson 4 starts with the policy documents. Section 8.5 says each `POL-00N.md` is one document
 whose id is its file stem, with a `# title` on line 1 and the passage after the first blank
@@ -536,11 +536,18 @@ title or no blank line after it is a `SourceError` naming the file, never a gues
 Files (3): `contracts/models.py`, `sources/policy_loader.py` and
 `sources/tests/test_policy_loader.py`. Size: about 160 lines.
 
+As built (about 200 lines), the exact span of POL-003's first sentence is line 3 only, while
+section 8.5 and X-5's expectation both say 3-4. Lines joined by a sentence that crosses a line
+break now form one block that every sentence in it cites (Decision 20). The chunk contract
+refuses a citation that is not a policy location or that belongs to another document.
+
 The step is done when tests show the chunk counts and line ranges of section 8.5 (POL-001 gives
 lines 3 and 4, POL-002 gives lines 3-4, POL-003 gives lines 3-4 twice), that POL-003's first
 quote is `Collateral haircuts apply to the watchlist only.` with no injected text, that every
-chunk's citation passes the independent check in `evaluation/citations.py`, and that a file
-without a title is refused. The gate must pass.
+chunk's quote appears (white space normalized) in the file lines its location names, and that a
+file without a title is refused. The independent checker in `evaluation/citations.py` has no
+policy verifier yet (section 13.2); that is its own step, before the eval scores policy
+citations. The gate must pass.
 
 ## Step 18: BM25 policy search
 
@@ -588,7 +595,8 @@ an `answered` policy answer citing the sentence the explainer relied on, that wi
 is `unanswered` with `no_supporting_passage` as before, and that `source_exists` knows policy
 ids from the index. The gate must pass.
 
-After these steps, the eval still runs with the empty index. The next step builds the index from
+After these steps, the eval still runs with the empty index. Next comes the policy verifier in
+`evaluation/citations.py` (section 13.2), then the step that builds the index from
 the manifest in `evaluate`, adds the explainer drafts for KA-5 and X-5, and checks their
 expected locations. KA-5 expects `POL-001:3-4` while its query may match both of POL-001's
 one-line sentences, which the citation mapping gives as `POL-001:3-3` and `POL-001:4-4`; that

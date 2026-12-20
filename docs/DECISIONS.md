@@ -28,6 +28,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 17: An async model interface with a repair argument](#decision-17-an-async-model-interface-with-a-repair-argument) (resolved)
 - [Decision 18: How to run the eval for a format whose ingestion failed](#decision-18-how-to-run-the-eval-for-a-format-whose-ingestion-failed) (resolved)
 - [Decision 19: Where KA-6's scripted timeout happens](#decision-19-where-ka-6s-scripted-timeout-happens) (resolved)
+- [Decision 20: The line range of a sentence that shares a line with another](#decision-20-the-line-range-of-a-sentence-that-shares-a-line-with-another) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -382,3 +383,26 @@ a perfect harness. The options:
 which the case's own expectations can all be met. A case's `fault` is injected as the model call
 after its scripted outputs. KA-6 then ends `failed` with `model_timeout` after 2 model calls,
 with no value and no citations, and passes every stage.
+
+## Decision 20: The line range of a sentence that shares a line with another
+
+**Status:** resolved
+
+2026-12-20, found while building Step 17. Section 8.5 says POL-003 gives two chunks, "lines 3–4
+each, since both sentences touch both lines", and X-5 expects the location `POL-003:3-4`. But
+the first sentence, `Collateral haircuts apply to the watchlist only.`, lies wholly on line 3;
+only the second sentence runs across the break into line 4. Taking each sentence's exact span
+would cite POL-003's first sentence as `3-3`, against both the architecture and the case. The
+options:
+
+1. Cite the exact lines each sentence spans, and change X-5's expected location to
+   `POL-003:3-3`.
+2. Group lines into blocks: lines joined by a sentence that runs across a line break form one
+   block, and every sentence in a block cites the whole block. POL-001 (one sentence per line)
+   still gives lines 3 and 4, POL-002 gives 3-4, and both POL-003 sentences give 3-4.
+
+**Resolution:** Option 2, decided while building Step 17, because it matches both section 8.5 and
+the case expectations without changing either, and a citation still names whole lines that
+contain its quote, which is what the independent check (section 13.2) reads. The cost is a range
+one line wider than the sentence in a case like POL-003's first sentence. The quote stays the
+single sentence, so the injected text is still never quoted.

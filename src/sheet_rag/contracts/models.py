@@ -144,6 +144,28 @@ class SourceRow(Frozen):
     location: RowLocation
 
 
+class PolicyChunk(Frozen):
+    """One sentence of a policy document, with the citation that points at it (§8.5)."""
+
+    chunk_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+#s[1-9][0-9]*$")]  # POL-003#s1
+    citation: Citation  # source_id: the document id; quote: the exact sentence
+
+    @model_validator(mode="after")
+    def _check_policy_citation(self) -> Self:
+        if not isinstance(self.citation.location, PolicyLocation):
+            msg = f"{self.chunk_id}: a policy chunk needs a policy location"
+            raise ValueError(msg)  # noqa: TRY004 - pydantic reports ValueError, not TypeError
+        if self.chunk_id.partition("#")[0] != self.citation.source_id:
+            msg = f"{self.chunk_id}: chunk id does not belong to {self.citation.source_id}"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def text(self) -> str:
+        """The sentence, as searched and quoted."""
+        return self.citation.quote
+
+
 # --------------------------------------------------------------------------- §7.4 ----
 
 
