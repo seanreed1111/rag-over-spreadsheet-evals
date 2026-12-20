@@ -150,7 +150,7 @@ must-not-ship hits.
   output says so (`commands/inspection.py`).
 - **Not yet:** the `report` command that compares two eval reports, lesson 7's XLSX trap
   fixtures, and lesson 8's optional extensions. Every remaining step is planned in
-  `docs/steps_log.md` (Steps 57 to 75).
+  `docs/steps_log.md` (Steps 57 to 76).
 
 ## Current eval score
 

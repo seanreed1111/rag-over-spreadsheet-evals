@@ -88,12 +88,13 @@ or dropping tests.
 - [Step 67: Lesson 7 findings and limitations](#step-67-lesson-7-findings-and-limitations) (not-started)
 - [Step 68: Docling's CSV input next to the native loader](#step-68-doclings-csv-input-next-to-the-native-loader) (not-started)
 - [Step 69: Hold-out cases](#step-69-hold-out-cases) (not-started)
-- [Step 70: `mistral-embed` embeddings](#step-70-mistral-embed-embeddings) (not-started)
-- [Step 71: Vector search next to BM25](#step-71-vector-search-next-to-bm25) (not-started)
-- [Step 72: Keep or drop vector search](#step-72-keep-or-drop-vector-search) (not-started)
-- [Step 73: The LLM judge](#step-73-the-llm-judge) (not-started)
-- [Step 74: Calibrating the judge against your labels](#step-74-calibrating-the-judge-against-your-labels) (not-started)
-- [Step 75: Definition of done](#step-75-definition-of-done) (not-started)
+- [Step 70: The embeddings call in the Mistral client](#step-70-the-embeddings-call-in-the-mistral-client) (not-started)
+- [Step 71: The embedding cache](#step-71-the-embedding-cache) (not-started)
+- [Step 72: Vector search next to BM25](#step-72-vector-search-next-to-bm25) (not-started)
+- [Step 73: Keep or drop vector search](#step-73-keep-or-drop-vector-search) (not-started)
+- [Step 74: The LLM judge](#step-74-the-llm-judge) (not-started)
+- [Step 75: Calibrating the judge against your labels](#step-75-calibrating-the-judge-against-your-labels) (not-started)
+- [Step 76: Definition of done](#step-76-definition-of-done) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1753,40 +1754,72 @@ The step is done when a test with one sample hold-out case shows it scored and c
 from the tuned cases, and an empty hold-out file changes nothing in today's report. The gate
 must pass.
 
-## Step 70: `mistral-embed` embeddings
+## Step 70: The embeddings call in the Mistral client
 
 **Status:** not-started
 
-The first of three steps for section 21's vector search, which is kept only if the eval report
-shows a retrieval gain on labeled cases. This step adds an embedding client next to the chat
-client: `model/embed.py` calls Mistral's embeddings endpoint through the existing httpx client
-and retry policy, with `mistral-embed` as a setting. It caches each passage's vector under
-`artifacts/` by the passage's hash. The API key is used only through `with-mistral`, as in
-lesson 5, and tests use a fake transport. Before coding, a decision records how vectors are
-stored and compared: in DuckDB's array functions, or by adding numpy with `uv add`.
+The first of four steps for section 21's vector search, which is kept only if the eval report
+shows a retrieval gain on labeled cases. Step 70 was first planned as one step with the cache.
+Done properly, it would have touched six files, so it is split: this step is the API call, and
+Step 71 the cache and settings.
+
+A probe of the live API on 2026-12-20 (through `with-mistral`, a few dozen tokens) showed:
+- `POST /v1/embeddings` with `{"model": "mistral-embed", "input": [texts]}` returns `data`, a list
+  of `{embedding, index}` in input order, with `model` and `usage`;
+- vectors have 1024 dimensions and unit length, so cosine similarity is a dot product;
+- an empty input list is a 422, and a bad model name a 400 `invalid_model`;
+- `mistral-embed` (alias `mistral-embed-2312`) is not deprecated and takes 8192 tokens.
+
+`MistralClient` gains `embed(texts, model)`, which returns the vectors in input order with the
+model id and token usage. It shares the chat call's retry loop, timeouts and error
+descriptions, so the attempt and retry code is generalized over the path and the reply parser
+rather than copied. The findings go into `docs/mistral-findings.md`.
+
+Files (3): `model/client.py`, `model/tests/test_client.py` and `docs/mistral-findings.md`. Size:
+about 200 lines.
+
+The step is done when tests with a mock transport show a request built correctly, vectors
+returned in input order even when the reply lists them out of order, a reply of the wrong shape
+or count refused, a 429 retried and a 400 not, an empty input refused before any request, and the
+chat tests unchanged. A live test (marked `live`) embeds one sentence. The gate must pass.
+
+## Step 71: The embedding cache
+
+**Status:** not-started
+
+`model/embed.py` turns texts into vectors through Step 70's call, with a cache. Each vector is
+stored under `artifacts/embeddings/` by the SHA-256 of the model id and the text, so the policy
+passages are embedded once and a repeated query costs nothing. Only texts not in the cache are
+sent, in one batched call. The cache is a JSON file per model, written atomically. It holds
+vectors and text hashes, never the text, so it holds no document text (section 19). Decision 32
+records the storage and comparison choice. Settings gain `embed_model` (`mistral-embed`) and
+`embeddings_dir`. The API key is used only through `with-mistral`, as in lesson 5.
 
 Files (3): `model/embed.py`, `model/tests/test_embed.py` and `config.py`. Size: about 200 lines.
 
-The step is done when tests show a request built correctly, a cached vector reused without a
-call, a transient error retried, and no key or passage text in the traces. A live test (marked
-`live`) embeds one passage. The gate must pass.
+The step is done when tests with a fake client show only uncached texts sent, the cache reused
+across instances, a changed model id missing the cache, a corrupt cache file refused with a clear
+error rather than used, and no text in the cache file. The gate must pass.
 
-## Step 71: Vector search next to BM25
+## Step 72: Vector search next to BM25
 
 **Status:** not-started
 
-`search_policy` gains a vector ranking from Step 70's embeddings, combined with BM25 by
+`search_policy` gains a vector ranking from Step 71's embeddings, combined with BM25 by
 reciprocal rank fusion, behind a `retrieval` setting (`bm25`, `vector` or `hybrid`, default
 `bm25`). The fused ranking lives in its own module next to the BM25 index, and the tool only
 chooses which one to call. The citations and the injection handling from lesson 4 do not change.
+The tool registry calls `search_policy` synchronously, but embedding a query is a network call.
+So either dispatch becomes async for that tool, or the query vector is fetched in the run loop
+before dispatch. If that pushes the step past five files, it is split.
 
-Files (4): `tools/vector_index.py`, `tools/tests/test_vector_index.py`, `tools/search_policy.py`
+Files (4): `tools/vector_index.py`, `tools/tests/test_vector_index.py`, `tools/policy_search.py`
 and `config.py`. Size: about 220 lines.
 
 The step is done when tests with fixed vectors show the fused order, the `bm25` setting matching
 today's results exactly, and the report recording which retrieval was used. The gate must pass.
 
-## Step 72: Keep or drop vector search
+## Step 73: Keep or drop vector search
 
 **Status:** not-started
 
@@ -1801,7 +1834,7 @@ Files (2): `README.md` and `config.py` (only if the default changes). Size: abou
 The step is done when both reports are written, the decision is resolved with their counts,
 and the README states which retrieval the eval score uses.
 
-## Step 73: The LLM judge
+## Step 74: The LLM judge
 
 **Status:** not-started
 
@@ -1819,7 +1852,7 @@ The step is done when tests with a scripted model show a verdict parsed and reco
 malformed verdict recorded as an error and not a pass, and the stage counts unchanged with the
 judge on. A live test (marked `live`) judges one case. The gate must pass.
 
-## Step 74: Calibrating the judge against your labels
+## Step 75: Calibrating the judge against your labels
 
 **Status:** not-started
 
@@ -1838,7 +1871,7 @@ The step is done when tests with sample labels show agreement and the false-pass
 and each false pass listed, and the README says whether the judge is trusted, with the numbers.
 The gate must pass.
 
-## Step 75: Definition of done
+## Step 76: Definition of done
 
 **Status:** not-started
 
