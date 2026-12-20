@@ -67,12 +67,13 @@ or dropping tests.
 - [Step 46: XLSX rows in the store](#step-46-xlsx-rows-in-the-store) (done)
 - [Step 47: XLSX citations rebuilt from the store](#step-47-xlsx-citations-rebuilt-from-the-store) (done)
 - [Step 48: Ingesting the workbook](#step-48-ingesting-the-workbook) (done)
-- [Step 49: The openpyxl citation check](#step-49-the-openpyxl-citation-check) (not-started)
-- [Step 50: Verified XLSX provenance](#step-50-verified-xlsx-provenance) (not-started)
-- [Step 51: Format parity](#step-51-format-parity) (not-started)
-- [Step 52: The XLSX eval](#step-52-the-xlsx-eval) (not-started)
-- [Step 53: `inspect` for XLSX](#step-53-inspect-for-xlsx) (not-started)
-- [Step 54: Lesson 6 live, in both formats](#step-54-lesson-6-live-in-both-formats) (not-started)
+- [Step 49: Building a missing fixture before loading it](#step-49-building-a-missing-fixture-before-loading-it) (not-started)
+- [Step 50: The openpyxl citation check](#step-50-the-openpyxl-citation-check) (not-started)
+- [Step 51: Verified XLSX provenance](#step-51-verified-xlsx-provenance) (not-started)
+- [Step 52: Format parity](#step-52-format-parity) (not-started)
+- [Step 53: The XLSX eval](#step-53-the-xlsx-eval) (not-started)
+- [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (not-started)
+- [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1226,7 +1227,7 @@ against the table's declared columns with the same rule as the CSV loader, which
 `csv_loader.py` into a shared `sources/headers.py` so the two cannot drift. It then builds one
 `SourceRow` per data row with raw string values and an `XlsxLocation` (sheet, cell range,
 cell values), skipping blank rows and reporting them. Cell ranges follow the rule from Step 43,
-and `provenance_status` stays `table_level` until Step 50 has checked every range against
+and `provenance_status` stays `table_level` until Step 51 has checked every range against
 openpyxl.
 
 Files (4): `sources/xlsx_loader.py`, `sources/tests/test_xlsx_loader.py`, `sources/headers.py`
@@ -1294,14 +1295,39 @@ hand-run `fixtures build`.
 Files (3): `ingest/pipeline.py`, `ingest/tests/test_pipeline_xlsx.py` and `sources.xlsx.toml`.
 Size: about 150 lines.
 
-As built: `_load_tables` keeps a per-run cache of converted workbooks, so the four tables of `practice.xlsx` cost one Docling conversion. `_load_table` returns a `_TableLoad` with rows and blank labels for either format; XLSX blank rows are reported as `<file>!<sheet> row N`. The old "XLSX arrives in lesson 6" test now checks that a broken workbook is reported by name. Beyond the planned files, `tests/test_cli.py`'s both-format test (renamed `test_evaluate_both_formats_without_the_workbook`) runs on a project copy without the workbook. It now has a root manifest, so its result would otherwise depend on whether `fixtures build` had run locally. The build-if-missing proposal is Decision 29, left unresolved. With the workbook built, `sheet-rag ingest --sources sources.xlsx.toml` loads every row but cannot verify XLSX locations yet. The scripted XLSX eval scores 11/11 on every stage except citation_verified (7/11), with no must-not-ship hits. Step 49 adds the openpyxl check.
+As built: `_load_tables` keeps a per-run cache of converted workbooks, so the four tables of `practice.xlsx` cost one Docling conversion. `_load_table` returns a `_TableLoad` with rows and blank labels for either format; XLSX blank rows are reported as `<file>!<sheet> row N`. The old "XLSX arrives in lesson 6" test now checks that a broken workbook is reported by name. Beyond the planned files, `tests/test_cli.py`'s both-format test (renamed `test_evaluate_both_formats_without_the_workbook`) runs on a project copy without the workbook. It now has a root manifest, so its result would otherwise depend on whether `fixtures build` had run locally. The build-if-missing proposal is Decision 29, left unresolved. With the workbook built, `sheet-rag ingest --sources sources.xlsx.toml` loads every row but cannot verify XLSX locations yet. The scripted XLSX eval scores 11/11 on every stage except citation_verified (7/11), with no must-not-ship hits. Step 50 adds the openpyxl check.
 
 The step is done when a test ingests the XLSX manifest into DuckDB with the same row counts as
 CSV (4/4/2/2 read, one duplicate dropped, one unit conversion), stored rows carry XLSX
 provenance, and `lookup_exposures` answers KA-1 from the XLSX database with XLSX citations. The
 gate must pass.
 
-## Step 49: The openpyxl citation check
+## Step 49: Building a missing fixture before loading it
+
+**Status:** not-started
+
+Decision 29 settled on option 1. Before `sheet-rag ingest` or `sheet-rag evaluate` loads a
+manifest, any XLSX file it names that is a known fixture (a name in `FIXTURES`) and is missing
+gets built from the `data/` folder next to the manifest. The command prints one `built missing
+fixture: <path>` line for each. An existing workbook is never rebuilt or overwritten. A
+manifest that cannot be read is left for ingestion to report, as before. The builder logic
+(`build_missing(manifest_path)`) lives in `evaluation/xlsx_fixtures.py` next to the fixture
+table. `cli.py` only calls it and prints the result.
+
+Files (4): `evaluation/xlsx_fixtures.py`, `evaluation/tests/test_xlsx_fixtures.py`, `cli.py` and
+`tests/test_cli.py`. Size: about 120 lines.
+
+The step is done when tests show:
+- a missing `practice.xlsx` built where the manifest points, and an existing one left untouched
+  (same bytes and modification time);
+- a CSV manifest, a non-fixture XLSX name and an unreadable manifest building nothing;
+- `evaluate --format both` on a fresh project copy building the workbook and running the XLSX
+  cases instead of scoring 0/11;
+- `ingest --sources sources.xlsx.toml` building it too.
+
+The gate must pass.
+
+## Step 50: The openpyxl citation check
 
 **Status:** not-started
 
@@ -1319,13 +1345,13 @@ The step is done when tests show a correct XLSX citation passing, a wrong range,
 and a wrong sheet each failing with a clear detail, `exposures:EXP-002` coming from an XLSX
 citation, and the CSV checks unchanged. The gate must pass.
 
-## Step 50: Verified XLSX provenance
+## Step 51: Verified XLSX provenance
 
 **Status:** not-started
 
 Section 7.2 allows `provenance_status="verified"` only once the loader's cell ranges match the
 openpyxl oracle for every row. This step adds that oracle test: ingest `practice.xlsx` and run
-every loaded row's location through Step 49's check. Once it passes, the loader marks its ranges
+every loaded row's location through Step 50's check. Once it passes, the loader marks its ranges
 `verified`, and a decision records the evidence and the rule from Step 43 it confirms. If any
 row fails, the status stays `table_level` and the gap is recorded, never patched over.
 
@@ -1336,7 +1362,7 @@ The step is done when the oracle test passes for all 11 loaded rows, the loader 
 `verified`, and `sheet-rag ingest --sources sources.xlsx.toml` reports 11/11 row locations
 verified. The gate must pass.
 
-## Step 51: Format parity
+## Step 52: Format parity
 
 **Status:** not-started
 
@@ -1350,13 +1376,13 @@ Files (2): `evaluation/parity.py` and `evaluation/tests/test_parity.py`. Size: a
 The step is done when tests show the two manifests at parity, and a workbook with one changed
 amount and one missing row failing with both differences named. The gate must pass.
 
-## Step 52: The XLSX eval
+## Step 53: The XLSX eval
 
 **Status:** not-started
 
 With the loader, store and checks in place, `sheet-rag evaluate --format xlsx` and `both` run
-the XLSX cases instead of scoring them as not run. The step builds the practice workbook first
-(per Step 48's decision) and writes the parity result into both reports for `both`. The
+the XLSX cases instead of scoring them as not run. Step 49 already builds the practice workbook
+when it is missing, so this step writes the parity result into both reports for `both`. The
 expected locations already name logical rows, so the cases need no change.
 
 Files (3): `cli.py`, `tests/test_cli.py` and `evaluation/runner.py`. Size: about 120 lines.
@@ -1365,7 +1391,7 @@ The step is done when the CLI test for `--format both` shows 11/11 on every stag
 formats with no must-not-ship hits and parity passing in the reports, and every XLSX citation
 verifies against openpyxl. The gate must pass.
 
-## Step 53: `inspect` for XLSX
+## Step 54: `inspect` for XLSX
 
 **Status:** not-started
 
@@ -1382,7 +1408,7 @@ The step is done when tests show `practice.xlsx` listed with four sheets and the
 offsets and headers, `--sheet exposures` narrowing to one, and the CSV view unchanged. The gate
 must pass.
 
-## Step 54: Lesson 6 live, in both formats
+## Step 55: Lesson 6 live, in both formats
 
 **Status:** not-started
 

@@ -37,7 +37,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 26: How to catch a formula with no cached value](#decision-26-how-to-catch-a-formula-with-no-cached-value) (unresolved)
 - [Decision 27: Blank rows inside a table split it in Docling](#decision-27-blank-rows-inside-a-table-split-it-in-docling) (unresolved)
 - [Decision 28: How the store keeps XLSX provenance](#decision-28-how-the-store-keeps-xlsx-provenance) (resolved)
-- [Decision 29: Whether ingest and evaluate build `practice.xlsx` when it is missing](#decision-29-whether-ingest-and-evaluate-build-practicexlsx-when-it-is-missing) (unresolved)
+- [Decision 29: Whether ingest and evaluate build `practice.xlsx` when it is missing](#decision-29-whether-ingest-and-evaluate-build-practicexlsx-when-it-is-missing) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -584,7 +584,7 @@ CSV line would read; it is display text, never parsed back.
 
 ## Decision 29: Whether ingest and evaluate build `practice.xlsx` when it is missing
 
-**Status:** unresolved
+**Status:** resolved
 
 2026-12-20, Step 48. `sources.xlsx.toml` points at `artifacts/fixtures/xlsx/practice.xlsx`.
 That workbook is generated from `data/` into the gitignored `artifacts/` folder, so a fresh clone
@@ -602,5 +602,7 @@ Option 1 means a command quietly writes a file the user did not ask for, though 
 `artifacts/`, from read-only data. Until this is settled, Step 48 keeps option 2's behavior and
 the tests build the workbook themselves.
 
-**Resolution:** None.
+**Resolution:** Option 1, chosen by you on 2026-12-20. `ingest` and `evaluate` build a
+missing known fixture that the manifest names, from `data/` next to the manifest, and print
+what they built. An existing workbook is never rebuilt. This is Step 49.
 

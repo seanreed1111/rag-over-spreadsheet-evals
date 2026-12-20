@@ -77,7 +77,7 @@ same kind of `bbox`.
 `int(bbox.t) + start_row_offset_idx + 1`, and its 1-based column is
 `int(bbox.l) + start_col_offset_idx + 1`. For C5:D6 the header's first cell is row 4 + 0 + 1 = 5,
 column 2 + 0 + 1 = 3, which is C5. For `practice.xlsx`, every table has `l = t = 0`, so EXP-002
-(table row 2) is worksheet row 3 and the record spans `A3:E3`. Step 50 checks this rule against
+(table row 2) is worksheet row 3 and the record spans `A3:E3`. Step 51 checks this rule against
 openpyxl for every row before the loader may mark ranges `verified`.
 
 ### Blank cells are kept
@@ -162,7 +162,7 @@ not.
 ## What this changes in the plan
 
 Section 8.4's plan holds. Cells can be mapped to worksheet coordinates by a rule (above), so Step
-45 builds real cell ranges, and Step 50 can verify them and switch the status to `verified`.
+45 builds real cell ranges, and Step 51 can verify them and switch the status to `verified`.
 Two findings change lesson 7's expectations and are recorded as unresolved decisions:
 
 - **Decision 26:** Docling cannot tell an uncached formula from a blank cell.
