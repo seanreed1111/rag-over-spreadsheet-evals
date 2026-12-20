@@ -66,7 +66,7 @@ or dropping tests.
 - [Step 45: The XLSX loader](#step-45-the-xlsx-loader) (done)
 - [Step 46: XLSX rows in the store](#step-46-xlsx-rows-in-the-store) (done)
 - [Step 47: XLSX citations rebuilt from the store](#step-47-xlsx-citations-rebuilt-from-the-store) (done)
-- [Step 48: Ingesting the workbook](#step-48-ingesting-the-workbook) (not-started)
+- [Step 48: Ingesting the workbook](#step-48-ingesting-the-workbook) (done)
 - [Step 49: The openpyxl citation check](#step-49-the-openpyxl-citation-check) (not-started)
 - [Step 50: Verified XLSX provenance](#step-50-verified-xlsx-provenance) (not-started)
 - [Step 51: Format parity](#step-51-format-parity) (not-started)
@@ -1282,7 +1282,7 @@ unchanged. The gate must pass.
 
 ## Step 48: Ingesting the workbook
 
-**Status:** not-started
+**Status:** done
 
 This step connects the loader to ingestion. `ingest/pipeline.py` sends an XLSX table to the
 XLSX loader instead of refusing it, and reports blank rows by sheet and row. The project gets
@@ -1293,6 +1293,8 @@ hand-run `fixtures build`.
 
 Files (3): `ingest/pipeline.py`, `ingest/tests/test_pipeline_xlsx.py` and `sources.xlsx.toml`.
 Size: about 150 lines.
+
+As built: `_load_tables` keeps a per-run cache of converted workbooks, so the four tables of `practice.xlsx` cost one Docling conversion. `_load_table` returns a `_TableLoad` with rows and blank labels for either format; XLSX blank rows are reported as `<file>!<sheet> row N`. The old "XLSX arrives in lesson 6" test now checks that a broken workbook is reported by name. Beyond the planned files, `tests/test_cli.py`'s both-format test (renamed `test_evaluate_both_formats_without_the_workbook`) runs on a project copy without the workbook. It now has a root manifest, so its result would otherwise depend on whether `fixtures build` had run locally. The build-if-missing proposal is Decision 29, left unresolved. With the workbook built, `sheet-rag ingest --sources sources.xlsx.toml` loads every row but cannot verify XLSX locations yet. The scripted XLSX eval scores 11/11 on every stage except citation_verified (7/11), with no must-not-ship hits. Step 49 adds the openpyxl check.
 
 The step is done when a test ingests the XLSX manifest into DuckDB with the same row counts as
 CSV (4/4/2/2 read, one duplicate dropped, one unit conversion), stored rows carry XLSX

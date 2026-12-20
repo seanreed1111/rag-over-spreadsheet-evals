@@ -2,6 +2,7 @@
 
 import functools
 import json
+import shutil
 from pathlib import Path
 
 import httpx
@@ -22,8 +23,8 @@ FAKE_KEY = "mstrlK4vQ9xT2bLmFAKEFAKEFAKEp7RzW3nYc8HdJ5"
 # query finds both POL-001 sentences, which map to `POL-001:3-4` (Decision 21); X-5's finds only
 # POL-003's first sentence (`POL-003:3-4`). Both are answered with no value, as expected, and
 # every citation re-reads from its file. KA-6 expects `failed`, so every case is `completed`.
-# There is no XLSX manifest until lesson 6, so XLSX cases are not run and fail every stage
-# (Decision 18).
+# The XLSX workbook is built only by `sheet-rag fixtures build`, so in a project copy without it
+# XLSX ingestion fails, and the XLSX cases are not run and fail every stage (Decision 18).
 CSV_COUNTS = dict.fromkeys(
     [
         "parse",
@@ -83,8 +84,16 @@ def test_evaluate_writes_a_report_with_every_case(
     assert report.run.settings.requested_model is None
 
 
-def test_evaluate_both_formats(pytestconfig: pytest.Config, tmp_path: Path) -> None:
-    output = _evaluate(pytestconfig.rootpath, tmp_path, "--format", "both")
+def test_evaluate_both_formats_without_the_workbook(
+    pytestconfig: pytest.Config, tmp_path: Path
+) -> None:
+    root = pytestconfig.rootpath
+    project = tmp_path / "project"
+    for folder in ("data", "evals"):
+        shutil.copytree(root / folder, project / folder)
+    for manifest in ("sources.toml", "sources.xlsx.toml"):
+        shutil.copy(root / manifest, project / manifest)
+    output = _evaluate(project, tmp_path, "--format", "both")
     csv_block, xlsx_block = output.split("format xlsx")
     assert _counts(csv_block) == CSV_COUNTS
     assert _counts(xlsx_block) == XLSX_NOT_RUN_COUNTS

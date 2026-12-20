@@ -61,13 +61,15 @@ def test_a_broken_file_fails_the_run_and_returns_no_tables(project_copy: Path) -
     assert result.report.rows_loaded == {}
 
 
-def test_xlsx_source_is_an_error_until_lesson_6(project_copy: Path) -> None:
+def test_a_broken_workbook_is_reported_with_its_name(project_copy: Path) -> None:
     (project_copy / "data/user_desks.xlsx").write_bytes(b"PK\x03\x04")
     manifest = project_copy / "sources.toml"
     text = manifest.read_text(encoding="utf-8").replace("user_desks.csv", "user_desks.xlsx")
     manifest.write_text(text, encoding="utf-8")
     result = ingest(manifest)
-    assert result.report.errors == ["data/user_desks.xlsx: the XLSX loader arrives in lesson 6"]
+    assert result.report.errors == [
+        "data/user_desks.xlsx: Docling could not read the workbook (ConversionError)"
+    ]
 
 
 def test_missing_manifest_is_reported_not_raised(tmp_path: Path) -> None:

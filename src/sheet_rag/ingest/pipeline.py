@@ -11,10 +11,12 @@ from pathlib import Path
 from sheet_rag.contracts.models import Frozen, IngestionReport, SourceFormat, SourceRow, TableName
 from sheet_rag.ingest.schemas import COLUMNS
 from sheet_rag.ingest.validate import ValidatedTables, validate
-from sheet_rag.sources.csv_loader import CsvLoad, load_csv
+from sheet_rag.sources.csv_loader import load_csv
 from sheet_rag.sources.detect import detect_format
 from sheet_rag.sources.errors import SourceError
 from sheet_rag.sources.manifest import TableSpec, load_manifest
+from sheet_rag.sources.xlsx_loader import load_xlsx
+from sheet_rag.sources.xlsx_reader import SheetTable, read_workbook
 
 
 class IngestionResult(Frozen):
@@ -30,6 +32,13 @@ class _Loaded(Frozen):
     hashes: dict[str, str]
     blank_lines: list[str]
     errors: list[str]
+
+
+class _TableLoad(Frozen):
+    """One table's rows, and its skipped blank lines or rows as report labels."""
+
+    rows: list[SourceRow]
+    blanks: list[str]
 
 
 def ingest(manifest_path: Path) -> IngestionResult:
@@ -67,26 +76,35 @@ def _load_tables(tables: dict[TableName, TableSpec], base: Path) -> _Loaded:
     hashes: dict[str, str] = {}
     blank_lines: list[str] = []
     errors: list[str] = []
+    workbooks: dict[Path, list[SheetTable]] = {}  # each workbook is converted once
     for table, spec in tables.items():
         path = base / spec.file
         try:
             formats[spec.file] = detect_format(path)
             hashes[spec.file] = hashlib.sha256(path.read_bytes()).hexdigest()
-            load = _load_table(path, table, spec, formats[spec.file])
+            load = _load_table(path, table, spec, formats[spec.file], workbooks)
         except SourceError as error:
             errors.append(str(error))
             continue
         rows[table] = load.rows
-        blank_lines += [f"{spec.file}:{line}" for line in load.blank_lines]
+        blank_lines += load.blanks
     return _Loaded(
         rows=rows, formats=formats, hashes=hashes, blank_lines=blank_lines, errors=errors
     )
 
 
 def _load_table(
-    path: Path, table: TableName, spec: TableSpec, source_format: SourceFormat
-) -> CsvLoad:
+    path: Path,
+    table: TableName,
+    spec: TableSpec,
+    source_format: SourceFormat,
+    workbooks: dict[Path, list[SheetTable]],
+) -> _TableLoad:
     if source_format == "xlsx":
-        msg = f"{spec.file}: the XLSX loader arrives in lesson 6"
-        raise SourceError(msg)
-    return load_csv(path, table=table, columns=COLUMNS[table], display_path=spec.file)
+        if path not in workbooks:
+            workbooks[path] = read_workbook(path, spec.file)
+        xlsx = load_xlsx(workbooks[path], table=table, spec=spec, columns=COLUMNS[table])
+        blanks = [f"{spec.file}!{xlsx.sheet} row {row}" for row in xlsx.blank_rows]
+        return _TableLoad(rows=xlsx.rows, blanks=blanks)
+    csv = load_csv(path, table=table, columns=COLUMNS[table], display_path=spec.file)
+    return _TableLoad(rows=csv.rows, blanks=[f"{spec.file}:{line}" for line in csv.blank_lines])

@@ -1,0 +1,24 @@
+# Manifest for the XLSX practice workbook (architecture §8.1): one workbook, one sheet per table.
+# Paths are relative to this file. Build the workbook first with `sheet-rag fixtures build`;
+# it is generated from data/ into the gitignored artifacts/ folder (Decision 29).
+
+[tables.exposures]
+file = "artifacts/fixtures/xlsx/practice.xlsx"
+sheet = "exposures"
+
+[tables.counterparty_map]
+file = "artifacts/fixtures/xlsx/practice.xlsx"
+sheet = "counterparty_map"
+# header_row = 3        optional: header not on the first row
+# range = "B3:D7"       optional: one of several tables on the sheet
+
+[tables.snapshots]
+file = "artifacts/fixtures/xlsx/practice.xlsx"
+sheet = "snapshots"
+
+[tables.user_desks]
+file = "artifacts/fixtures/xlsx/practice.xlsx"
+sheet = "user_desks"
+
+[policies]
+dir = "data/policies"

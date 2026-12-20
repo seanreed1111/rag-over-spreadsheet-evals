@@ -37,6 +37,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 26: How to catch a formula with no cached value](#decision-26-how-to-catch-a-formula-with-no-cached-value) (unresolved)
 - [Decision 27: Blank rows inside a table split it in Docling](#decision-27-blank-rows-inside-a-table-split-it-in-docling) (unresolved)
 - [Decision 28: How the store keeps XLSX provenance](#decision-28-how-the-store-keeps-xlsx-provenance) (resolved)
+- [Decision 29: Whether ingest and evaluate build `practice.xlsx` when it is missing](#decision-29-whether-ingest-and-evaluate-build-practicexlsx-when-it-is-missing) (unresolved)
 <!-- toc:end -->
 
 <!--
@@ -580,4 +581,26 @@ a null status.
 whatever its status, and stores its cells as a JSON array (non-ASCII kept as is). Step 47 reads
 the new column back into the citation. The cited quote is the cells joined with commas, as the
 CSV line would read; it is display text, never parsed back.
+
+## Decision 29: Whether ingest and evaluate build `practice.xlsx` when it is missing
+
+**Status:** unresolved
+
+2026-12-20, Step 48. `sources.xlsx.toml` points at `artifacts/fixtures/xlsx/practice.xlsx`.
+That workbook is generated from `data/` into the gitignored `artifacts/` folder, so a fresh clone
+does not have it. Until `sheet-rag fixtures build` has run, XLSX ingestion fails with "file not
+found" for every table, and the XLSX eval scores 0/11 (Decision 18). The options:
+
+1. `ingest` and `evaluate` build any missing fixture that a manifest names before loading it,
+   and say so in their output. The XLSX eval then works on a fresh clone with one command.
+2. Keep building by hand. The README tells readers to run `sheet-rag fixtures build` first, and
+   the "file not found" error says what to run.
+3. Commit `practice.xlsx` to the repository, outside `artifacts/`. It could then drift from
+   `data/`, which option 1 rules out by construction.
+
+Option 1 means a command quietly writes a file the user did not ask for, though only into
+`artifacts/`, from read-only data. Until this is settled, Step 48 keeps option 2's behavior and
+the tests build the workbook themselves.
+
+**Resolution:** None.
 
