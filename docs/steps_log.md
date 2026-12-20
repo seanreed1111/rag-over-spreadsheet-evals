@@ -61,7 +61,7 @@ or dropping tests.
 - [Step 40: Live tests and the first real eval report](#step-40-live-tests-and-the-first-real-eval-report) (done)
 - [Step 41: The practice workbook](#step-41-the-practice-workbook) (done)
 - [Step 42: `sheet-rag fixtures build`](#step-42-sheet-rag-fixtures-build) (done)
-- [Step 43: Docling findings](#step-43-docling-findings) (not-started)
+- [Step 43: Docling findings](#step-43-docling-findings) (done)
 - [Step 44: The Docling reader](#step-44-the-docling-reader) (not-started)
 - [Step 45: The XLSX loader](#step-45-the-xlsx-loader) (not-started)
 - [Step 46: XLSX rows in the store, and citations rebuilt from them](#step-46-xlsx-rows-in-the-store-and-citations-rebuilt-from-them) (not-started)
@@ -1172,7 +1172,7 @@ existing CLI tests pass. The gate must pass.
 
 ## Step 43: Docling findings
 
-**Status:** not-started
+**Status:** done
 
 Section 24 lists what must be learned about Docling before the loader is written, from the
 installed version (2.159.1), not from memory. As with Step 28, this step answers each question
@@ -1187,6 +1187,8 @@ header flags, whether conversion needs any model download or network, and what t
 gives for comparison. Anything that departs from section 8.4's plan becomes a decision.
 
 Files (1): `docs/docling-findings.md`. Size: about 200 lines.
+
+As built: two offline probes (run under `unshare -rn`, which proved that no network or model download is needed) answered every question. The coordinate rule exists: a cell's worksheet row is `int(bbox.t) + start_row_offset_idx + 1` and its column is `int(bbox.l) + start_col_offset_idx + 1`, with `bbox` taken from the table's `prov[0]`. Section 8.4's plan holds. Two findings change lesson 7's traps and became unresolved Decisions 26 (an uncached formula looks like a blank cell) and 27 (a blank row splits a table). Other findings the reader relies on: sheets are `GroupLabel.SHEET` groups named after the sheet, `column_header` only marks a table's first row, hidden sheets are included and not marked, and a file that is not a workbook raises `ConversionError`.
 
 The step is done when every question in section 24's Docling list has an answer backed by what
 the probe printed, and the rule for turning a cell's offsets into a worksheet coordinate is

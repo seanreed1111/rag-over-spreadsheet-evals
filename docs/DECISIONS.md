@@ -34,6 +34,8 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 23: How the project gets the Mistral key](#decision-23-how-the-project-gets-the-mistral-key) (resolved)
 - [Decision 24: Which structured-output mode the client asks for](#decision-24-which-structured-output-mode-the-client-asks-for) (resolved)
 - [Decision 25: Keep `mistral-medium-3-5` although Mistral's documentation marks it deprecated](#decision-25-keep-mistral-medium-3-5-although-mistrals-documentation-marks-it-deprecated) (resolved)
+- [Decision 26: How to catch a formula with no cached value](#decision-26-how-to-catch-a-formula-with-no-cached-value) (unresolved)
+- [Decision 27: Blank rows inside a table split it in Docling](#decision-27-blank-rows-inside-a-table-split-it-in-docling) (unresolved)
 <!-- toc:end -->
 
 <!--
@@ -510,4 +512,46 @@ The model is a setting (`SHEET_RAG_MODEL`), so any choice is a one-line change, 
 goes ahead with option 1 meanwhile.
 
 **Resolution:** Option 1, chosen by you on 2026-12-20: keep `mistral-medium-3-5` as the
-default. It must be switched before it retires on 2027-04-30..
+default. It must be switched before it retires on 2027-04-30.
+
+## Decision 26: How to catch a formula with no cached value
+
+**Status:** unresolved
+
+2026-12-20, from Step 43's findings. Docling reads workbooks with openpyxl's `data_only=True`.
+A formula with no cached value comes through as an empty cell, so it looks exactly like a blank
+cell. Section 15.4 expects `formula_uncached.xlsx` to fail ingestion with the cell named. The
+options:
+
+1. The XLSX loader opens the workbook once with openpyxl (`data_only=False`) to list formula
+   cells, and fails on any formula cell inside a loaded range whose Docling text is empty. That
+   gives `sources` its first use of openpyxl, which the TID251 rule currently forbids.
+2. The check runs in `evaluation` after ingestion, next to the openpyxl citation check. Ingestion
+   would then store an empty value, and only the eval would fail.
+3. Accept the limit. The uncached cell is an empty value, which the typed schemas already reject
+   (`<column> is empty`), but the error would not say it was a formula.
+
+This matters only for lesson 7's trap, so lesson 6 goes ahead without it.
+
+**Resolution:** None.
+
+## Decision 27: Blank rows inside a table split it in Docling
+
+**Status:** unresolved
+
+2026-12-20, from Step 43's findings. Docling ends a table at a fully blank row, so a sheet whose
+table has a blank row inside it arrives as two or more tables. The rows below the gap become a
+separate table whose first row is flagged as a header. Section 15.4 expects `blank_rows.xlsx` to
+load with the blank rows reported, not loaded. The options:
+
+1. When the manifest names a sheet with no `range`, the loader joins tables in the sheet that
+   line up: same columns (`bbox.l` and `bbox.r`), separated only by blank rows. It reports the
+   blank rows between them.
+2. Require a `range` for such sheets and join every table inside it. This is more explicit, but
+   the manifest has to know about the gap.
+3. Fail with a clear error naming the sheet and the gap.
+
+This matters only for lesson 7's trap. `practice.xlsx` has no blank rows, so lesson 6 goes ahead
+without it.
+
+**Resolution:** None.
