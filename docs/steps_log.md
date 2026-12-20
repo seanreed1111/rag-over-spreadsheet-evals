@@ -30,7 +30,7 @@ or dropping tests.
 - [Step 9: The run loop](#step-9-the-run-loop) (done)
 - [Step 10: Stub out `search_policy`](#step-10-stub-out-search_policy) (done)
 - [Step 11: Skip the runs for a format that did not ingest](#step-11-skip-the-runs-for-a-format-that-did-not-ingest) (done)
-- [Step 12: Per-case model scripts for the eval](#step-12-per-case-model-scripts-for-the-eval) (not-started)
+- [Step 12: Per-case model scripts for the eval](#step-12-per-case-model-scripts-for-the-eval) (done)
 - [Step 13: Logical locations for citations](#step-13-logical-locations-for-citations) (not-started)
 - [Step 14: Score `citation_verified` with the independent check](#step-14-score-citation_verified-with-the-independent-check) (not-started)
 <!-- toc:end -->
@@ -363,23 +363,29 @@ unchanged counts for CSV, and that the gate passes.
 
 ## Step 12: Per-case model scripts for the eval
 
-**Status:** not-started
+**Status:** done
 
 Until now `evaluate` runs every case with an empty model script, so every run fails. This step
 adds `evaluation/scripts.py`, which gives each case the raw outputs a correct model would produce:
 the routing call as `ToolCall` JSON (the counterparty and date taken from the question) and, where
 the tool finds something, the explainer's `DraftAnswer` JSON citing the evidence. They are written
 as raw text, exactly as a model would send it, so the run loop's parsing and validation are
-exercised. A case with a `fault` (KA-6) gets the matching scripted fault instead. A case with no
-script gets an empty one, which fails visibly as `model_error` naming the exhausted script. The
+exercised. A case with a `fault` gets the fault as the model call after its script: KA-6 routes
+like KA-1, the tool runs, and the explainer call times out (Decision 19). A case with no script
+gets an empty one, which fails visibly as `model_error` naming the exhausted script. The
 scripts encode routing and explanation only: values, statuses and citations still come from the
 tools and the answer validation, so a correct score here is earned by the code.
 
 Files (4): `evaluation/scripts.py`, `evaluation/tests/test_scripts.py`, `cli.py` and
-`tests/test_cli.py` (new expected counts). Estimated size: about 200 lines.
+`tests/test_cli.py` (new expected counts). Size: about 200 lines.
+
+With the scripts, CSV scores parse 11/11, route 11/11, retrieval 9/11, status 9/11, reason 9/11,
+value 11/11, citations 9/11, citation_verified 5/11 (still the placeholder), schema_valid 11/11
+and completed 11/11. The two misses on each answer stage are KA-5 and X-5, which wait for the
+policy tool in lesson 4.
 
 The step is done when tests show that every case has a script that parses as the model output
-the run loop expects, that KA-6's script is a timeout, and that `evaluate` reports the new CSV
+the run loop expects, that KA-6's script routes like KA-1 and then times out, and that `evaluate` reports the new CSV
 counts, worked out case by case in the test. The gate must pass.
 
 ## Step 13: Logical locations for citations

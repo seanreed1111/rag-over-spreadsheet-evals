@@ -28,6 +28,7 @@ from sheet_rag.evaluation.cases import load_cases
 from sheet_rag.evaluation.citations import verify_location
 from sheet_rag.evaluation.report import build_report, summarize, write_report
 from sheet_rag.evaluation.scoring import score_case, score_not_run
+from sheet_rag.evaluation.scripts import script_for
 from sheet_rag.harness.run import run_question
 from sheet_rag.ingest.pipeline import ingest as run_ingestion
 from sheet_rag.ingest.report import summarize_ingestion, write_ingestion_report
@@ -190,12 +191,11 @@ def _run_and_score(
 
 
 async def _run_cases(cases: list[Case], connection: duckdb.DuckDBPyConnection) -> list[RunRecord]:
-    # Per-case scripts come in a later step. Until then the empty script fails every run with
-    # model_error, as the lesson 1 stub did, so the scores do not change.
     records: list[RunRecord] = []
     for case in cases:
         request = Request(question=case.question, user_id=case.user_id)
-        records.append(await run_question(request, model=ScriptedModel([]), connection=connection))
+        model = ScriptedModel(script_for(case))
+        records.append(await run_question(request, model=model, connection=connection))
     return records
 
 

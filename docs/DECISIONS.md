@@ -27,6 +27,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 16: XLSX provenance waits for lesson 6](#decision-16-xlsx-provenance-waits-for-lesson-6) (resolved)
 - [Decision 17: An async model interface with a repair argument](#decision-17-an-async-model-interface-with-a-repair-argument) (resolved)
 - [Decision 18: How to run the eval for a format whose ingestion failed](#decision-18-how-to-run-the-eval-for-a-format-whose-ingestion-failed) (resolved)
+- [Decision 19: Where KA-6's scripted timeout happens](#decision-19-where-ka-6s-scripted-timeout-happens) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -363,3 +364,21 @@ ingestion did not produce tables is not run. Each case gets a `failed` answer wi
 departure from the architecture's reason list. Every stage of such a case fails with the detail
 "not reached: ingestion failed", including the stages an empty answer would otherwise pass, so
 the XLSX report reads 0/11 on every stage until lesson 6.
+
+## Decision 19: Where KA-6's scripted timeout happens
+
+**Status:** resolved
+
+2026-12-20, found while building Step 12. KA-6 asks the same question as KA-1, "but the model
+API times out". Its expectations say the router chooses `lookup_exposures`, and it expects no
+sources, so `retrieval` passes only if the tool ran. A timeout at the routing call would leave
+no routing decision and no tool run, so KA-6 could never pass `route` or `retrieval`, even with
+a perfect harness. The options:
+
+1. Time out the routing call.
+2. Route as for KA-1, let the tool run, and time out the explainer call.
+
+**Resolution:** Option 2, decided while building Step 12, because it is the only reading under
+which the case's own expectations can all be met. A case's `fault` is injected as the model call
+after its scripted outputs. KA-6 then ends `failed` with `model_timeout` after 2 model calls,
+with no value and no citations, and passes every stage.

@@ -1,4 +1,4 @@
-"""Tests for the CLI: `evaluate` with an empty model script, `ingest` and `inspect`."""
+"""Tests for the CLI: `evaluate` with the per-case scripts, `ingest` and `inspect`."""
 
 from pathlib import Path
 
@@ -6,27 +6,28 @@ import pytest
 from typer.testing import CliRunner
 
 from sheet_rag.cli import app
-from sheet_rag.contracts.models import EvalReport, Reason
+from sheet_rag.contracts.models import EvalReport, Status
 
-# Worked out by hand for runs that fail with `model_error` and no value, citations or routing:
-# the lesson 1 stub did that, and since Step 9 the run loop does it with an empty model script
-# (Decision 7). An empty answer meets an empty expectation: KA-6 expects `failed` (status,
-# completed); 8 cases expect no value; 5 expect no sources or locations. Since lesson 2 the CSV
-# sources ingest cleanly, so CSV parse is 11/11. There is no XLSX manifest until lesson 6, so
-# XLSX cases are not run and fail every stage (Decision 18).
-STUB_COUNTS = {
+# Worked out by hand for the per-case scripts (Step 12). KA-1 to KA-4, KA-6 and X-1 to X-4 get
+# the expected status, reason, value and citations. KA-5 and X-5 route to `search_policy`, whose
+# lesson 3 stub finds no passage, so they fail retrieval, status, reason and citations; their
+# value (none expected) still matches. `citation_verified` still uses the lesson 1 placeholder,
+# which passes only the 5 cases that cite nothing and expect no locations (KA-3, KA-4, KA-6, X-3,
+# X-4). KA-6 expects `failed`, so every case is `completed`. There is no XLSX manifest until
+# lesson 6, so XLSX cases are not run and fail every stage (Decision 18).
+CSV_COUNTS = {
     "parse": "11/11",
-    "route": "0/11",
-    "retrieval": "0/11",
-    "status": "1/11",
-    "reason": "0/11",
-    "value": "8/11",
-    "citations": "5/11",
+    "route": "11/11",
+    "retrieval": "9/11",
+    "status": "9/11",
+    "reason": "9/11",
+    "value": "11/11",
+    "citations": "9/11",
     "citation_verified": "5/11",
     "schema_valid": "11/11",
-    "completed": "1/11",
+    "completed": "11/11",
 }
-XLSX_NOT_RUN_COUNTS = dict.fromkeys(STUB_COUNTS, "0/11")
+XLSX_NOT_RUN_COUNTS = dict.fromkeys(CSV_COUNTS, "0/11")
 
 
 def _invoke(*args: str) -> str:
@@ -47,7 +48,7 @@ def _counts(block: str) -> dict[str, str]:
 def test_evaluate_reports_counts_with_denominators(
     pytestconfig: pytest.Config, tmp_path: Path
 ) -> None:
-    assert _counts(_evaluate(pytestconfig.rootpath, tmp_path)) == STUB_COUNTS
+    assert _counts(_evaluate(pytestconfig.rootpath, tmp_path)) == CSV_COUNTS
 
 
 def test_evaluate_writes_a_report_with_every_case(
@@ -59,14 +60,16 @@ def test_evaluate_writes_a_report_with_every_case(
     assert len(report.cases) == 11
     assert report.run.ingestion is not None
     assert report.run.ingestion.rows_read["exposures"] == 4
-    assert {count.stage: count.label for count in report.stage_counts} == STUB_COUNTS
-    assert {case.answer.reason for case in report.cases} == {Reason.MODEL_ERROR}
+    assert {count.stage: count.label for count in report.stage_counts} == CSV_COUNTS
+    statuses = {case.case_id: case.answer.status for case in report.cases}
+    assert statuses["KA-1"] is Status.ANSWERED
+    assert statuses["KA-6"] is Status.FAILED
 
 
 def test_evaluate_both_formats(pytestconfig: pytest.Config, tmp_path: Path) -> None:
     output = _evaluate(pytestconfig.rootpath, tmp_path, "--format", "both")
     csv_block, xlsx_block = output.split("format xlsx")
-    assert _counts(csv_block) == STUB_COUNTS
+    assert _counts(csv_block) == CSV_COUNTS
     assert _counts(xlsx_block) == XLSX_NOT_RUN_COUNTS
     assert len(list(tmp_path.glob("eval-*-xlsx.json"))) == 1
 
