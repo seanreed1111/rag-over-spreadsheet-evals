@@ -65,7 +65,25 @@ def summarize(report: EvalReport) -> str:
     lines += [f"  {hit}" for hit in report.must_not_ship]
     if report.parity is not None:
         lines.append(report.parity)
+    judged = judge_line(report)
+    if judged is not None:
+        lines.append(judged)
     return "\n".join(lines)
+
+
+def judge_line(report: EvalReport) -> str | None:
+    """How the judge's verdicts came out, or None when no case was judged (§15.8)."""
+    results = [case.judge for case in report.cases]
+    if all(result is None for result in results):
+        return None
+    passed = sum(1 for r in results if r is not None and r.passed)
+    errors = sum(1 for r in results if r is not None and r.error is not None)
+    not_judged = results.count(None)
+    failed = len(results) - passed - errors - not_judged
+    return (
+        f"judge: {passed} pass, {failed} fail, {errors} errors, {not_judged} not judged"
+        " (explanations only; not calibrated)"
+    )
 
 
 def retrieval_of(report: EvalReport) -> str:

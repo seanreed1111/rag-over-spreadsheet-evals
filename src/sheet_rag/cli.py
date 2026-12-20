@@ -170,18 +170,23 @@ def evaluate(
     live: Annotated[
         bool, typer.Option("--live", help="Answer with the Mistral model, not the case scripts.")
     ] = False,
+    judge: Annotated[
+        bool, typer.Option("--judge", help="Also judge each explanation with Mistral (§15.8).")
+    ] = False,
 ) -> None:
     """Run every case, score each stage and write a JSON report per format.
 
     `--live` needs the key: run it as `~/.local/bin/with-mistral uv run sheet-rag evaluate
-    --live`. So does a `retrieval` other than `bm25`, even with the case scripts, because policy
-    queries are embedded live. Exits with code 1 when any format has a must-not-ship hit,
-    whatever the stage scores.
+    --live`. So do `--judge` and a `retrieval` other than `bm25`, even with the case scripts,
+    because the judge and the query embeddings call Mistral. The judge's verdicts are stored
+    beside each case and never change a stage score. Exits with code 1 when any format has a
+    must-not-ship hit, whatever the stage scores.
     """
     settings = Settings()
-    needs_key = live or settings.retrieval is not Retrieval.BM25
+    needs_key = live or judge or settings.retrieval is not Retrieval.BM25
     # Before any other work, so a run without the key does none.
-    access = _ModelAccess(require_mistral_key() if needs_key else None, live=live)
+    api_key = require_mistral_key() if needs_key else None
+    access = _ModelAccess(api_key, live=live, judge=judge)
     cases = load_cases(
         root / "data/known_answers.csv",
         root / "evals/extra_cases.csv",
@@ -217,14 +222,11 @@ def evaluate(
 
 
 class _ModelAccess(NamedTuple):
-    """The key, when the run needs one, and whether the model is live or the case scripts."""
+    """The key, when the run needs one; whether the model is live; whether answers are judged."""
 
     api_key: SecretStr | None
     live: bool
-
-    def model_key(self) -> SecretStr | None:
-        """The key to answer with, or None to play the case scripts back."""
-        return self.api_key if self.live else None
+    judge: bool
 
 
 class _FormatResults(NamedTuple):
@@ -263,7 +265,7 @@ def _run_format(
         return _FormatResults(source_format, run, None, results, [])
     policies = _policies(manifest, settings, access.api_key)
     loaded = LoadedFormat(run, tables, policies, citation_checker(manifest))
-    results, hits = asyncio.run(_score(cases, loaded, settings, access.model_key()))
+    results, hits = asyncio.run(_score(cases, loaded, settings, access))
     return _FormatResults(source_format, run, tables, list(results), list(hits))
 
 
@@ -293,18 +295,21 @@ async def _ask_mistral(
 
 
 async def _score(
-    cases: list[Case], loaded: LoadedFormat, settings: Settings, api_key: SecretStr | None
+    cases: list[Case], loaded: LoadedFormat, settings: Settings, access: _ModelAccess
 ) -> tuple[list[CaseResult], list[str]]:
-    """Run and score the cases: with the case scripts, or with Mistral when there is a key."""
+    """Run and score the cases with the case scripts or Mistral, and judge them if asked."""
     limits = settings.run_limits()
-    if api_key is None:
+    if access.api_key is None:  # nothing calls Mistral: no live model, no judge
         return await run_and_score(cases, loaded, model_for=_scripted, limits=limits)
-    async with MistralClient(api_key, ClientConfig.from_settings(settings)) as client:
+    async with MistralClient(access.api_key, ClientConfig.from_settings(settings)) as client:
 
-        def live_model(case: Case) -> ChatModel:
+        def model_for(case: Case) -> ChatModel:
+            if not access.live:
+                return _scripted(case)
             return with_fault(client, case.fault, case_id=case.case_id)
 
-        return await run_and_score(cases, loaded, model_for=live_model, limits=limits)
+        judge = client if access.judge else None
+        return await run_and_score(cases, loaded, model_for=model_for, limits=limits, judge=judge)
 
 
 def _eval_settings(settings: Settings, *, live: bool) -> EvalSettings:

@@ -2,13 +2,21 @@
 
 from pathlib import Path
 
-from sheet_rag.contracts.models import CaseResult, EvalReport, FormatRun, RunRecord
+from sheet_rag.contracts.models import (
+    CaseResult,
+    EvalReport,
+    FormatRun,
+    JudgeResult,
+    JudgeVerdict,
+    RunRecord,
+)
 from sheet_rag.evaluation.citations import CitationChecker
 from sheet_rag.evaluation.report import (
     answering_model,
     build_report,
     dataset_hash,
     git_commit,
+    judge_line,
     summarize,
     write_report,
 )
@@ -94,3 +102,25 @@ def test_the_report_names_the_answering_model(tmp_path: Path) -> None:
     assert answering_model([_named(result, "mistral-medium-2604"), result]) == "mistral-medium-2604"
     both = [_named(result, "mistral-medium-2604"), _named(result, "mistral-large-4")]
     assert answering_model(both) == "mistral-large-4, mistral-medium-2604"
+
+
+def _judged(report: EvalReport, *results: JudgeResult | None) -> EvalReport:
+    (case,) = report.cases
+    cases = [case.model_copy(update={"judge": result}) for result in results]
+    return report.model_copy(update={"cases": cases})
+
+
+def test_an_unjudged_run_has_no_judge_line(tmp_path: Path) -> None:
+    report = _report(tmp_path)
+    assert judge_line(report) is None
+    assert "judge:" not in summarize(report)
+
+
+def test_the_judge_line_counts_each_outcome(tmp_path: Path) -> None:
+    passed = JudgeResult(verdict=JudgeVerdict(verdict="pass", reason="clear"))
+    failed = JudgeResult(verdict=JudgeVerdict(verdict="fail", reason="vague"))
+    error = JudgeResult(error="malformed verdict (1 problems)")
+    report = _judged(_report(tmp_path), passed, passed, failed, error, None)
+    expected = "judge: 2 pass, 1 fail, 1 errors, 1 not judged (explanations only; not calibrated)"
+    assert judge_line(report) == expected
+    assert summarize(report).splitlines()[-1] == expected

@@ -98,7 +98,7 @@ or dropping tests.
 - [Step 77: Retrieval in `sheet-rag report`, and a demonstration run](#step-77-retrieval-in-sheet-rag-report-and-a-demonstration-run) (done)
 - [Step 78: Keep or drop vector search](#step-78-keep-or-drop-vector-search) (not-started)
 - [Step 79: The LLM judge](#step-79-the-llm-judge) (done)
-- [Step 80: The judge in the eval](#step-80-the-judge-in-the-eval) (not-started)
+- [Step 80: The judge in the eval](#step-80-the-judge-in-the-eval) (done)
 - [Step 81: Calibrating the judge against your labels](#step-81-calibrating-the-judge-against-your-labels) (not-started)
 - [Step 82: Definition of done](#step-82-definition-of-done) (not-started)
 <!-- toc:end -->
@@ -1997,7 +1997,7 @@ pass.
 
 ## Step 80: The judge in the eval
 
-**Status:** not-started
+**Status:** done
 
 `evaluate --judge` judges each case's answer after it is scored and writes the `JudgeResult`
 beside the case in the report, apart from the stages, so it can never change a stage score.
@@ -2007,6 +2007,8 @@ key even with the case scripts, and the key is checked first. `summarize` adds a
 
 Files (5): `evaluation/runner.py`, `cli.py`, `tests/test_cli.py`, `evaluation/report.py` and
 `evaluation/tests/test_report.py`. Size: about 140 lines.
+
+As built: `run_and_score` takes `judge: JudgeChat | None` and, after scoring, stores `judge_answer`'s result on each `CaseResult` with `model_copy`. `evaluate --judge` adds `judge` to `_ModelAccess` and needs the key. `_score` now opens one client whenever there is a key: the client answers when the run is live, and the case scripts answer otherwise, and the same client judges and embeds. So `model_key()` was removed. `report.judge_line` gives "judge: P pass, F fail, E errors, N not judged (explanations only; not calibrated)", and `summarize` adds it when any case was judged. Tests: two summary tests, a judged scripted run on a mock transport (verdicts on exactly the `answered` and `absent` cases, counts unchanged, summary line), and `--judge` without the key. Live judged CSV run on 2026-12-20: every stage 11/11, and "judge: 5 pass, 1 fail, 0 errors, 5 not judged". The fail is KA-1: the judge was not shown the total code computed, so it called 1,750,000 USD unsupported by the two cited rows. That is a judge flaw, recorded in the README, and fixed in Step 81. The README is the sixth file, as the step asks.
 
 The step is done when a test with the client on a mock transport shows verdicts recorded per
 case and the stage counts unchanged with the judge on, `--judge` without the key stops before

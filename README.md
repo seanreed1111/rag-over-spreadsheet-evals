@@ -13,7 +13,8 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 Lessons 1 to 6 are complete. Lesson 7 has its trap harness and first trap, and the rest of it
 is deferred (Decision 31). Lesson 8 has BM25, vector and hybrid policy search, with BM25 as the
-default; the LLM judge is next. `sheet-rag ask` answers a question with Mistral
+default, and an LLM judge for explanation quality (off by default, not yet calibrated).
+`sheet-rag ask` answers a question with Mistral
 (`mistral-medium-3-5`), and the eval runs either with scripted models or, with `--live`, against
 the real model, where all eleven cases pass every stage. The project loads and
 validates the spreadsheet data and the Markdown policies, and has a complete run loop: a model
@@ -183,7 +184,17 @@ must-not-ship hits.
   sentences. One of KA-5's extras was the sentence in POL-003 that carries the planted
   instruction. The model did not follow it and there were 0 must-not-ship hits, but the passage
   reached the model only because the vector ranking let it in.
-- **Not yet:** the LLM judge and its calibration, and the final definition-of-done check.
+- **The LLM judge (section 15.8).** `sheet-rag evaluate --judge` asks Mistral whether each
+  `answered` or `absent` explanation is clear, answers the question and claims nothing beyond
+  its cited passages (`evaluation/judge.py`). Numbers, statuses and citations stay with code:
+  the verdict is stored beside each case in the report, apart from the stages, and never
+  changes a score. A malformed verdict or a failed call is recorded as an error, never a pass.
+  The summary adds a line such as `judge: 5 pass, 1 fail, 0 errors, 5 not judged`. A live
+  judged CSV run on 2026-12-20 gave exactly that, with every stage still 11/11. The one fail is
+  KA-1: the judge said the total of 1,750,000 USD was not in the cited rows. It is not; code adds
+  the two rows, and the judge was not shown that sum. So the judge is not trusted yet: it has
+  not been calibrated against human labels.
+- **Not yet:** calibrating the judge against your labels, and the final definition-of-done check.
   Lesson 7's other traps, Docling's CSV input and the hold-out cases are deferred (Decision 31).
   Every remaining step is planned in `docs/steps_log.md`, up to Step 82.
 
@@ -235,6 +246,7 @@ uv run sheet-rag index check              # is the committed policy index curren
 ~/.local/bin/with-mistral uv run sheet-rag index build   # re-embed the policies after a change
 SHEET_RAG_RETRIEVAL=hybrid ~/.local/bin/with-mistral uv run sheet-rag evaluate   # bm25|vector|hybrid
 ~/.local/bin/with-mistral uv run sheet-rag evaluate --live   # the eval against Mistral
+~/.local/bin/with-mistral uv run sheet-rag evaluate --live --judge   # ... and judge the explanations
 ~/.local/bin/with-mistral uv run pytest -m live              # the live tests
 ~/.local/bin/with-mistral uv run sheet-rag ask "What was our total exposure to Acme Corp on 2026-12-31?" --user sean
 uv run pytest                             # tests live next to the code in src/**/tests/

@@ -26,6 +26,7 @@ from sheet_rag.contracts.models import (
     RunRecord,
 )
 from sheet_rag.evaluation.citations import CitationChecker, table_map
+from sheet_rag.evaluation.judge import JudgeChat, judge_answer
 from sheet_rag.evaluation.must_not_ship import must_not_ship
 from sheet_rag.evaluation.scoring import score_case
 from sheet_rag.harness.run import RunLimits, run_question
@@ -52,9 +53,18 @@ class LoadedFormat:
 
 
 async def run_and_score(
-    cases: list[Case], loaded: LoadedFormat, *, model_for: ModelFor, limits: RunLimits
+    cases: list[Case],
+    loaded: LoadedFormat,
+    *,
+    model_for: ModelFor,
+    limits: RunLimits,
+    judge: JudgeChat | None = None,
 ) -> tuple[list[CaseResult], list[str]]:
-    """Each case's scored result, and the must-not-ship hits across all of them."""
+    """Each case's scored result, and the must-not-ship hits across all of them.
+
+    With a `judge`, each scored answer is then judged (§15.8) and the verdict stored beside the
+    case. Judging comes after scoring and reads only the answer, so it cannot change a stage.
+    """
     with eval_database(loaded.tables) as connection:
         records = [
             await _run_case(case, connection, loaded.policies, model_for(case), limits)
@@ -76,6 +86,13 @@ async def run_and_score(
         )
         for case, record in zip(cases, records, strict=True)
     ]
+    if judge is not None:
+        results = [
+            result.model_copy(
+                update={"judge": await judge_answer(judge, case.question, result.answer)}
+            )
+            for case, result in zip(cases, results, strict=True)
+        ]
     return results, hits
 
 

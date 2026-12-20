@@ -353,3 +353,65 @@ def test_a_missing_vector_index_stops_the_run(
     assert result.exit_code == 1
     assert "no saved index; build it" in result.output
     assert "sheet-rag index build" in result.output
+
+
+class _PassingJudge:
+    """A mock chat endpoint that passes every explanation; records the prompts it was sent."""
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["response_format"]["json_schema"]["name"] == "verdict"
+        self.prompts.append(body["messages"][1]["content"])
+        content = json.dumps({"verdict": "pass", "reason": "Clear and supported."})
+        reply = {"index": 0, "message": {"role": "assistant", "content": content}}
+        return httpx.Response(200, json={"model": "mistral-medium-3-5", "choices": [reply]})
+
+
+@pytest.fixture
+def passing_judge(monkeypatch: pytest.MonkeyPatch) -> _PassingJudge:
+    api = _PassingJudge()
+    client = functools.partial(MistralClient, transport=httpx.MockTransport(api))
+    monkeypatch.setattr(cli, "MistralClient", client)
+    return api
+
+
+def test_judged_scripted_run_records_verdicts_and_keeps_the_stage_counts(
+    pytestconfig: pytest.Config,
+    tmp_path: Path,
+    passing_judge: _PassingJudge,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MISTRAL_API_KEY", FAKE_KEY)
+    output = _evaluate(pytestconfig.rootpath, tmp_path, "--judge")
+    assert _counts(output) == CSV_COUNTS
+    (path,) = tmp_path.glob("eval-*-csv.json")
+    report = EvalReport.model_validate_json(path.read_text(encoding="utf-8"))
+    judged = {case.case_id for case in report.cases if case.judge is not None}
+    explained = {
+        case.case_id
+        for case in report.cases
+        if case.answer.status in {Status.ANSWERED, Status.ABSENT}
+    }
+    assert judged == explained
+    assert len(passing_judge.prompts) == len(explained)
+    assert all(case.judge.passed for case in report.cases if case.judge is not None)
+    not_judged = len(report.cases) - len(explained)
+    assert f"judge: {len(explained)} pass, 0 fail, 0 errors, {not_judged} not judged" in output
+
+
+def test_judge_without_a_key_stops_before_any_work(
+    pytestconfig: pytest.Config,
+    tmp_path: Path,
+    passing_judge: _PassingJudge,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
+    args = ["evaluate", "--root", str(pytestconfig.rootpath), "--reports-dir", str(tmp_path)]
+    result = CliRunner().invoke(app, [*args, "--judge"])
+    assert result.exit_code == 1
+    assert "~/.local/bin/with-mistral" in result.output
+    assert passing_judge.prompts == []
+    assert list(tmp_path.iterdir()) == []
