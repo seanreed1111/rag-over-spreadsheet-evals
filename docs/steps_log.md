@@ -94,11 +94,12 @@ or dropping tests.
 - [Step 73: Commit the built index](#step-73-commit-the-built-index) (done)
 - [Step 74: Vector and hybrid ranking in the policy index](#step-74-vector-and-hybrid-ranking-in-the-policy-index) (done)
 - [Step 75: Async tool dispatch](#step-75-async-tool-dispatch) (done)
-- [Step 76: The `retrieval` setting, wired in and reported](#step-76-the-retrieval-setting-wired-in-and-reported) (not-started)
-- [Step 77: Keep or drop vector search](#step-77-keep-or-drop-vector-search) (not-started)
-- [Step 78: The LLM judge](#step-78-the-llm-judge) (not-started)
-- [Step 79: Calibrating the judge against your labels](#step-79-calibrating-the-judge-against-your-labels) (not-started)
-- [Step 80: Definition of done](#step-80-definition-of-done) (not-started)
+- [Step 76: The `retrieval` setting, wired in and recorded](#step-76-the-retrieval-setting-wired-in-and-recorded) (not-started)
+- [Step 77: Retrieval in `sheet-rag report`, and a demonstration run](#step-77-retrieval-in-sheet-rag-report-and-a-demonstration-run) (not-started)
+- [Step 78: Keep or drop vector search](#step-78-keep-or-drop-vector-search) (not-started)
+- [Step 79: The LLM judge](#step-79-the-llm-judge) (not-started)
+- [Step 80: Calibrating the judge against your labels](#step-80-calibrating-the-judge-against-your-labels) (not-started)
+- [Step 81: Definition of done](#step-81-definition-of-done) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1906,34 +1907,50 @@ The step is done when the registry tests await `run_tool`, a test shows a `hybri
 through the registry, and the scripted eval still gives 11/11 on every stage in both formats. The
 gate must pass.
 
-## Step 76: The `retrieval` setting, wired in and reported
+## Step 76: The `retrieval` setting, wired in and recorded
 
 **Status:** not-started
 
 Settings gain `retrieval` (default `bm25`) and `vector_min_similarity` (default 0.0, untuned:
-Decision 33 means no eval tunes it). `evaluation/runner.py` builds the policy index with a
-`VectorSearch` when the setting asks for one, loading the committed index from
-`<root>/indexes/policies/<model>/`. A stale index stops the run with Step 71's message. `cli.py`
-gives `ask` and `evaluate` a query embedder that calls `mistral-embed` through the client. Any
-setting other than `bm25` needs the key, also for the scripted eval, because queries are embedded
-live, and the key is checked first. `EvalSettings` records `retrieval` (old reports read as
-`bm25`), so `sheet-rag report` shows it when two runs differ. All three settings stay available
-for demonstration (Decision 33).
+Decision 33 means no eval tunes it). `evaluation/runner.py` gains `vector_policy_index`, which
+loads the committed index from `<manifest folder>/indexes/policies/<model>/` and builds the
+policy index with a `VectorSearch`; `policy_index` stays BM25 only, so its callers do not change.
+A stale or missing index stops the command with Step 71's message and exit 1. `cli.py` gives
+`ask` and `evaluate` a query embedder that calls `mistral-embed` through the client. Any setting
+other than `bm25` needs the key, also for the scripted eval, because queries are embedded live,
+and the key is checked first. Whether the eval is live stays a separate flag from whether there
+is a key. `EvalSettings` records `retrieval` (old reports read as `bm25`).
 
 Files (5): `config.py`, `contracts/models.py`, `evaluation/runner.py`, `cli.py` and
 `tests/test_cli.py`. Size: about 160 lines.
 
 The step is done when a test with the client on a mock transport runs the scripted eval with
 `hybrid`, embeds each policy query, and records `hybrid` in the report; a run with `hybrid` and
-no key stops before any work; and the default run records `bm25` with unchanged scores. One live
-`hybrid` eval is run and its report compared with a `bm25` report using `sheet-rag report`, as a
-demonstration only. The gate must pass.
+no key stops before any work; and the default run records `bm25` with unchanged scores. The gate
+must pass.
 
-## Step 77: Keep or drop vector search
+## Step 77: Retrieval in `sheet-rag report`, and a demonstration run
 
 **Status:** not-started
 
-Skipped by Decision 33 (this was Step 75 until Step 74 was split): both BM25 and vector search are kept, for demonstration, so no eval
+Step 76 was split when showing the retrieval in `report` took two more files. `compare_reports`
+lists a change of retrieval among the run-wide changes, and `summarize` prints the retrieval
+when it is not `bm25`. Then, as a demonstration only (Decision 33), one live eval runs with
+`hybrid` and its report is compared with a live `bm25` report using `sheet-rag report`. The
+README records what the comparison showed, without claiming either retrieval is better.
+
+Files (3): `evaluation/compare.py`, `evaluation/tests/test_compare.py` and
+`evaluation/report.py`. Size: about 50 lines.
+
+The step is done when a test shows the retrieval change listed when two reports differ and not
+listed when they match, the summary names a non-default retrieval, and the live comparison is
+recorded in the README. The gate must pass.
+
+## Step 78: Keep or drop vector search
+
+**Status:** not-started
+
+Skipped by Decision 33 (this was Step 75 until Steps 74 and 76 were split): both BM25 and vector search are kept, for demonstration, so no eval
 decides between them. The step is not planned to run.
 
 This step runs the live eval with `bm25` and with `hybrid`, and compares the two reports with
@@ -1947,7 +1964,7 @@ Files (2): `README.md` and `config.py` (only if the default changes). Size: abou
 The step is done when both reports are written, the decision is resolved with their counts,
 and the README states which retrieval the eval score uses.
 
-## Step 78: The LLM judge
+## Step 79: The LLM judge
 
 **Status:** not-started
 
@@ -1965,7 +1982,7 @@ The step is done when tests with a scripted model show a verdict parsed and reco
 malformed verdict recorded as an error and not a pass, and the stage counts unchanged with the
 judge on. A live test (marked `live`) judges one case. The gate must pass.
 
-## Step 79: Calibrating the judge against your labels
+## Step 80: Calibrating the judge against your labels
 
 **Status:** not-started
 
@@ -1984,7 +2001,7 @@ The step is done when tests with sample labels show agreement and the false-pass
 and each false pass listed, and the README says whether the judge is trusted, with the numbers.
 The gate must pass.
 
-## Step 80: Definition of done
+## Step 81: Definition of done
 
 **Status:** not-started
 
