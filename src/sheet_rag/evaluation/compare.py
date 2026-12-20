@@ -8,6 +8,7 @@ report with an XLSX one shows every citation as moved and nothing else, when the
 """
 
 from sheet_rag.contracts.models import CaseResult, Citation, EvalReport, Frozen
+from sheet_rag.evaluation.report import retrieval_of
 
 
 class CaseChange(Frozen):
@@ -66,6 +67,7 @@ def _run_changes(old: EvalReport, new: EvalReport) -> list[str]:
         *_changed("format", old.run.format, new.run.format),
         *_changed("model", old.model, new.model),
         *_changed("dataset hash", old.dataset_hash, new.dataset_hash),
+        *_changed("retrieval", retrieval_of(old), retrieval_of(new)),
         *_changed("must-not-ship hits", len(old.must_not_ship), len(new.must_not_ship)),
         *_changed("parity", old.parity, new.parity),
     ]

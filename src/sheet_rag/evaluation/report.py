@@ -57,13 +57,20 @@ def write_report(report: EvalReport, reports_dir: Path) -> Path:
 def summarize(report: EvalReport) -> str:
     """Stage counts with denominators, one per line, the must-not-ship hits and any parity."""
     width = max(len(count.stage) for count in report.stage_counts)
-    lines = [f"format {report.run.format}: {len(report.cases)} cases"]
+    retrieval = retrieval_of(report)
+    shown = "" if retrieval == "bm25" else f", retrieval {retrieval}"  # the default goes unsaid
+    lines = [f"format {report.run.format}: {len(report.cases)} cases{shown}"]
     lines += [f"  {count.stage:<{width}}  {count.label}" for count in report.stage_counts]
     lines.append(f"must-not-ship hits: {len(report.must_not_ship)}")
     lines += [f"  {hit}" for hit in report.must_not_ship]
     if report.parity is not None:
         lines.append(report.parity)
     return "\n".join(lines)
+
+
+def retrieval_of(report: EvalReport) -> str:
+    """The policy retrieval a run used; a report without settings predates it and used BM25."""
+    return report.run.settings.retrieval if report.run.settings is not None else "bm25"
 
 
 def dataset_hash(dirs: Iterable[Path]) -> str:

@@ -12,7 +12,8 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 ## What it does today
 
 Lessons 1 to 6 are complete. Lesson 7 has its trap harness and first trap, and the rest of it
-is deferred (Decision 31). Lesson 8 is under way, with the policy vector index. `sheet-rag ask` answers a question with Mistral
+is deferred (Decision 31). Lesson 8 has BM25, vector and hybrid policy search, with BM25 as the
+default; the LLM judge is next. `sheet-rag ask` answers a question with Mistral
 (`mistral-medium-3-5`), and the eval runs either with scripted models or, with `--live`, against
 the real model, where all eleven cases pass every stage. The project loads and
 validates the spreadsheet data and the Markdown policies, and has a complete run loop: a model
@@ -163,15 +164,28 @@ must-not-ship hits.
 - **Lesson 8, under way: vector search.** The Mistral client can embed texts with
   `mistral-embed` (1024-dimension unit vectors; `docs/mistral-findings.md` §6), on the same
   retries and error handling as chat. `tools/vector_index.py` is a FAISS `IndexFlatIP` over the
-  policy sentences, adapted from `agent-setup/vectorstore.py`. It is saved as `index.faiss` plus
-  a sidecar holding chunk ids, sentence hashes and the model id, but no text, and it refuses to
-  load when the policies or the model have changed (Decision 32). It is not wired into
-  `search_policy` yet: retrieval is still BM25 only.
-- **Not yet:** building and committing the policy index (`sheet-rag index build`), hybrid
-  BM25 and vector search (both kept, for demonstration: Decision 33), the LLM judge and its
-  calibration, and the final definition-of-done check. Lesson 7's other traps, Docling's CSV
-  input and the hold-out cases are deferred (Decision 31). Every remaining step is planned in
-  `docs/steps_log.md`, up to Step 81.
+  policy sentences, adapted from `agent-setup/vectorstore.py`. `sheet-rag index build` embeds
+  the sentences in one call and saves the index to `indexes/policies/mistral-embed/`, which is
+  committed: `index.faiss` plus a sidecar holding chunk ids, sentence hashes and the model id,
+  but no text. `sheet-rag index check` says whether it still matches the policies, with no API
+  call, and a test fails when a policy sentence changes without a rebuild (Decision 32).
+- **Three retrievals, kept for demonstration (Decision 33).** The `retrieval` setting
+  (`SHEET_RAG_RETRIEVAL`) chooses `bm25` (the default, and what the score below uses), `vector`
+  (cosine similarity in the FAISS index, above `vector_min_similarity`) or `hybrid` (BM25 and
+  vector rankings fused by reciprocal rank fusion, `tools/fusion.py`). Vector and hybrid embed
+  each query live, so they need the key even with the case scripts. Every report records its
+  retrieval, and `sheet-rag report` lists a change of retrieval between two runs. Nothing here
+  claims vector search is better: no eval was used to choose or tune it.
+- **What the demonstration showed.** On 2026-12-20 (Step 77) a live CSV eval ran with `bm25`
+  and again with `hybrid`, and `sheet-rag report` compared the two. Every stage matched except
+  citations and citation_verified, 11/11 with `bm25` and 9/11 with `hybrid`. With the untuned
+  similarity floor of 0.0, hybrid always fills the top 3, so KA-5 and X-5 cited extra policy
+  sentences. One of KA-5's extras was the sentence in POL-003 that carries the planted
+  instruction. The model did not follow it and there were 0 must-not-ship hits, but the passage
+  reached the model only because the vector ranking let it in.
+- **Not yet:** the LLM judge and its calibration, and the final definition-of-done check.
+  Lesson 7's other traps, Docling's CSV input and the hold-out cases are deferred (Decision 31).
+  Every remaining step is planned in `docs/steps_log.md`, up to Step 81.
 
 ## Current eval score
 
@@ -179,7 +193,8 @@ From `~/.local/bin/with-mistral uv run sheet-rag evaluate --live --format both` 
 after Step 55: `mistral-medium-3-5`, at most 4 model calls and 1 repair per run, a 60 s run
 limit, policy search top 3 above score 0.5. Both formats give the same counts, with 0
 must-not-ship hits and `parity ok: 11 rows match` in both reports. The scripted eval
-(`sheet-rag evaluate --format both`) gives the same counts, rechecked after Step 71.
+(`sheet-rag evaluate --format both`) gives the same counts, rechecked after Step 77. The score
+uses the default `bm25` retrieval; the `hybrid` demonstration above is not part of it.
 
 | Stage | CSV | XLSX |
 |---|---|---|
@@ -216,6 +231,9 @@ uv run sheet-rag inspect artifacts/fixtures/xlsx/practice.xlsx --sheet exposures
 uv run sheet-rag fixtures build           # write the XLSX fixtures (ingest/evaluate build them if missing)
 uv run sheet-rag evaluate                 # run the eval: --format csv|xlsx|both
 uv run sheet-rag report [OLD.json NEW.json]   # summarize the newest report, or compare two
+uv run sheet-rag index check              # is the committed policy index current? (no API call)
+~/.local/bin/with-mistral uv run sheet-rag index build   # re-embed the policies after a change
+SHEET_RAG_RETRIEVAL=hybrid ~/.local/bin/with-mistral uv run sheet-rag evaluate   # bm25|vector|hybrid
 ~/.local/bin/with-mistral uv run sheet-rag evaluate --live   # the eval against Mistral
 ~/.local/bin/with-mistral uv run pytest -m live              # the live tests
 ~/.local/bin/with-mistral uv run sheet-rag ask "What was our total exposure to Acme Corp on 2026-12-31?" --user sean

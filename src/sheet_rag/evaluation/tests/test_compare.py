@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 from sheet_rag.cli import app
 from sheet_rag.contracts.models import CaseResult, EvalReport, StageResult
 from sheet_rag.evaluation.compare import compare_reports
+from sheet_rag.evaluation.report import summarize
 
 
 @pytest.fixture(scope="module")
@@ -109,3 +110,37 @@ def test_added_and_removed_cases_and_run_facts_are_listed(
     ]
     assert comparison.case_changes[0].case_id == "KA-1"
     assert comparison.case_changes[0].changes == ["case removed"]
+
+
+def _with_retrieval(report: EvalReport, retrieval: str) -> EvalReport:
+    settings = report.run.settings
+    assert settings is not None
+    run = report.run.model_copy(
+        update={"settings": settings.model_copy(update={"retrieval": retrieval})}
+    )
+    return report.model_copy(update={"run": run})
+
+
+def test_a_change_of_retrieval_is_listed(reports: dict[str, EvalReport]) -> None:
+    old = reports["csv"]
+    assert old.run.settings is not None
+    assert old.run.settings.retrieval == "bm25"
+    comparison = compare_reports(old, _with_retrieval(old, "hybrid"))
+    assert comparison.run_changes == ["retrieval: bm25 -> hybrid"]
+    assert compare_reports(old, _with_retrieval(old, "bm25")).unchanged
+
+
+def test_a_report_without_settings_counts_as_bm25(reports: dict[str, EvalReport]) -> None:
+    old = reports["csv"]
+    no_settings = old.model_copy(update={"run": old.run.model_copy(update={"settings": None})})
+    assert compare_reports(no_settings, old).unchanged
+    assert compare_reports(no_settings, _with_retrieval(old, "vector")).run_changes == [
+        "retrieval: bm25 -> vector"
+    ]
+
+
+def test_the_summary_names_a_retrieval_other_than_bm25(reports: dict[str, EvalReport]) -> None:
+    old = reports["csv"]
+    assert summarize(old).splitlines()[0] == "format csv: 11 cases"
+    hybrid = summarize(_with_retrieval(old, "hybrid"))
+    assert hybrid.splitlines()[0] == "format csv: 11 cases, retrieval hybrid"

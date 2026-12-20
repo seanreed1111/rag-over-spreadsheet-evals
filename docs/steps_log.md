@@ -95,7 +95,7 @@ or dropping tests.
 - [Step 74: Vector and hybrid ranking in the policy index](#step-74-vector-and-hybrid-ranking-in-the-policy-index) (done)
 - [Step 75: Async tool dispatch](#step-75-async-tool-dispatch) (done)
 - [Step 76: The `retrieval` setting, wired in and recorded](#step-76-the-retrieval-setting-wired-in-and-recorded) (done)
-- [Step 77: Retrieval in `sheet-rag report`, and a demonstration run](#step-77-retrieval-in-sheet-rag-report-and-a-demonstration-run) (not-started)
+- [Step 77: Retrieval in `sheet-rag report`, and a demonstration run](#step-77-retrieval-in-sheet-rag-report-and-a-demonstration-run) (done)
 - [Step 78: Keep or drop vector search](#step-78-keep-or-drop-vector-search) (not-started)
 - [Step 79: The LLM judge](#step-79-the-llm-judge) (not-started)
 - [Step 80: Calibrating the judge against your labels](#step-80-calibrating-the-judge-against-your-labels) (not-started)
@@ -1933,7 +1933,7 @@ must pass.
 
 ## Step 77: Retrieval in `sheet-rag report`, and a demonstration run
 
-**Status:** not-started
+**Status:** done
 
 Step 76 was split when showing the retrieval in `report` took two more files. `compare_reports`
 lists a change of retrieval among the run-wide changes, and `summarize` prints the retrieval
@@ -1943,6 +1943,8 @@ README records what the comparison showed, without claiming either retrieval is 
 
 Files (3): `evaluation/compare.py`, `evaluation/tests/test_compare.py` and
 `evaluation/report.py`. Size: about 50 lines.
+
+As built: `report.retrieval_of` reads a report's retrieval (`bm25` when it has no settings); `compare_reports` lists "retrieval: bm25 -> hybrid" among the run-wide changes, and `summarize` adds ", retrieval hybrid" to its first line when the retrieval is not `bm25`. Three tests in `test_compare.py`. The demonstration: live CSV evals on 2026-12-20 with `bm25` and with `hybrid`. They matched on every stage but citations and citation_verified (11/11 against 9/11). With the floor at 0.0, hybrid fills the top 3, so KA-5 cited POL-001's two sentences plus POL-003's injected sentence, and X-5 cited POL-003, POL-002 and POL-001. There were 0 must-not-ship hits, and the model did not follow the injection. The README records this without tuning anything (Decision 33). The README is the fourth file.
 
 The step is done when a test shows the retrieval change listed when two reports differ and not
 listed when they match, the summary names a non-default retrieval, and the live comparison is
