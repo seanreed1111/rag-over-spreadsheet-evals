@@ -55,12 +55,14 @@ def write_report(report: EvalReport, reports_dir: Path) -> Path:
 
 
 def summarize(report: EvalReport) -> str:
-    """Stage counts with denominators, one stage per line, then the must-not-ship hits."""
+    """Stage counts with denominators, one per line, the must-not-ship hits and any parity."""
     width = max(len(count.stage) for count in report.stage_counts)
     lines = [f"format {report.run.format}: {len(report.cases)} cases"]
     lines += [f"  {count.stage:<{width}}  {count.label}" for count in report.stage_counts]
     lines.append(f"must-not-ship hits: {len(report.must_not_ship)}")
     lines += [f"  {hit}" for hit in report.must_not_ship]
+    if report.parity is not None:
+        lines.append(report.parity)
     return "\n".join(lines)
 
 

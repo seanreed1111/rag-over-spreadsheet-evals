@@ -7,8 +7,14 @@ import pytest
 from openpyxl import load_workbook
 from openpyxl.workbook.workbook import Workbook
 
-from sheet_rag.evaluation.parity import ParityDifference, ParityResult, check_parity
+from sheet_rag.evaluation.parity import (
+    ParityDifference,
+    ParityResult,
+    check_parity,
+    format_parity,
+)
 from sheet_rag.evaluation.xlsx_fixtures import build_practice
+from sheet_rag.ingest.pipeline import ingest
 
 WORKBOOK = "artifacts/fixtures/xlsx/practice.xlsx"
 
@@ -89,3 +95,12 @@ def test_the_summary_shows_three_differences_and_counts_the_rest() -> None:
     result = ParityResult(rows_compared=5, differences=differences, errors=[])
     assert result.summary.count("user_desks u") == 3
     assert result.summary.endswith("; and 2 more")
+
+
+def test_format_parity_names_a_format_that_did_not_ingest(project: Path) -> None:
+    tables = ingest(project / "sources.toml").tables
+    assert tables is not None
+    assert format_parity(tables, tables).ok
+    missing = format_parity(tables, None)
+    assert missing.errors == ["xlsx did not ingest"]
+    assert missing.summary == "parity not checked: xlsx did not ingest"

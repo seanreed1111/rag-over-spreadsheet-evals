@@ -71,7 +71,7 @@ or dropping tests.
 - [Step 50: The openpyxl citation check](#step-50-the-openpyxl-citation-check) (done)
 - [Step 51: Verified XLSX provenance](#step-51-verified-xlsx-provenance) (done)
 - [Step 52: Format parity](#step-52-format-parity) (done)
-- [Step 53: Parity in the eval reports](#step-53-parity-in-the-eval-reports) (not-started)
+- [Step 53: Parity in the eval reports](#step-53-parity-in-the-eval-reports) (done)
 - [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (not-started)
 - [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (not-started)
 - [Step 56: The `report` command](#step-56-the-report-command) (not-started)
@@ -1405,7 +1405,7 @@ amount and one missing row failing with both differences named. The gate must pa
 
 ## Step 53: Parity in the eval reports
 
-**Status:** not-started
+**Status:** done
 
 Most of what this step first planned is already done: since Steps 48 to 50, `sheet-rag evaluate
 --format xlsx` and `both` ingest the workbook, run the XLSX cases and verify their citations,
@@ -1418,6 +1418,8 @@ only calls it and prints the line.
 
 Files (3): `evaluation/runner.py`, `evaluation/tests/test_runner.py` and `tests/test_cli.py`,
 plus `cli.py` if the call does not fit in the existing loop (then 4). Size: about 100 lines.
+
+As built: `evaluate` now scores each format in `_run_format` and writes the reports after every format has run. For `--format both`, `format_parity` (in `evaluation/parity.py`, not the runner, so all of parity stays in one module) compares the tables each format already ingested, so nothing is ingested twice. A format that did not ingest is named instead. Parity is a finding about both formats, not one run, so `build_report` keeps its five arguments and `cli.py` sets each report's `parity` field afterwards. `summarize` prints the line, and a parity failure exits 1 like a must-not-ship hit. A single-format report keeps `parity` empty. Tests: both reports carry `parity ok: 11 rows match`, and a workbook with EXP-001's amount changed exits 1 with the difference named. Files: 5 (`cli.py`, `evaluation/parity.py`, `evaluation/report.py` and their tests `test_parity.py` and `tests/test_cli.py`), about 150 lines.
 
 The step is done when the CLI test for `--format both` shows 11/11 on every stage for both
 formats, no must-not-ship hits, and parity passing in both reports, and a test shows a

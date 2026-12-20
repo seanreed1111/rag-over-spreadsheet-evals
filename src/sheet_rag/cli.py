@@ -7,7 +7,7 @@ import asyncio
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NamedTuple
 from uuid import uuid4
 
 import duckdb
@@ -28,6 +28,7 @@ from sheet_rag.contracts.models import (
 from sheet_rag.evaluation.cases import load_cases
 from sheet_rag.evaluation.citations import verify_location
 from sheet_rag.evaluation.faults import with_fault
+from sheet_rag.evaluation.parity import format_parity
 from sheet_rag.evaluation.report import build_report, summarize, write_report
 from sheet_rag.evaluation.runner import (
     LoadedFormat,
@@ -43,6 +44,7 @@ from sheet_rag.harness.trace import trace_for, write_raw_outputs, write_trace
 from sheet_rag.ingest.pipeline import ingest as run_ingestion
 from sheet_rag.ingest.report import summarize_ingestion, write_ingestion_report
 from sheet_rag.ingest.store import IngestionRunRow, log_failed_run, store_tables
+from sheet_rag.ingest.validate import ValidatedTables
 from sheet_rag.mistral_settings import require_mistral_key
 from sheet_rag.model.base import ChatModel
 from sheet_rag.model.client import ClientConfig, MistralClient
@@ -202,43 +204,68 @@ def evaluate(
         "csv": root / DEFAULT_SOURCES,
         "xlsx": root / DEFAULT_XLSX_SOURCES,
     }
-    any_hits = False
-    for source_format in _formats(run_format):
-        manifest = manifests[source_format]
-        _build_missing_fixtures(manifest)
-        ingestion = run_ingestion(manifest) if manifest.is_file() else None
-        run = FormatRun(
-            format=source_format,
-            manifest=str(manifest),
-            ingestion=ingestion.report if ingestion else None,
-            settings=_eval_settings(settings, live=live),
-        )
-        tables = ingestion.tables if ingestion else None
-        if tables is not None:
-            loaded = LoadedFormat(
-                run, tables, _policies(manifest, settings), citation_checker(manifest)
-            )
-            results, hits = asyncio.run(_score(cases, loaded, settings, api_key))
-        else:
-            # A format that was not run shipped no answers, so it has nothing to check.
-            results = [
-                score_not_run(case, run_format=source_format, detail="ingestion failed")
-                for case in cases
-            ]
-            hits = []
+    runs = [
+        _run_format(source_format, manifests[source_format], cases, settings, api_key)
+        for source_format in _formats(run_format)
+    ]
+    parity = None
+    if run_format is FormatChoice.BOTH:
+        tables = {run.format: run.tables for run in runs}
+        parity = format_parity(tables["csv"], tables["xlsx"])
+    for run in runs:
         report = build_report(
-            run,
-            results,
+            run.run,
+            run.results,
             project_root=root,
             dataset_dirs=[root / "data", root / "evals"],
-            must_not_ship=hits,
+            must_not_ship=run.hits,
         )
+        if parity is not None:  # a finding about both formats, recorded in each one's report
+            report = report.model_copy(update={"parity": parity.summary})
         path = write_report(report, reports_dir)
         typer.echo(summarize(report))
         typer.echo(f"report: {path}")
-        any_hits = any_hits or bool(hits)
-    if any_hits:
+    if any(run.hits for run in runs) or (parity is not None and not parity.ok):
         raise typer.Exit(code=1)
+
+
+class _FormatResults(NamedTuple):
+    """One format's scored cases, before its report is written."""
+
+    format: SourceFormat
+    run: FormatRun
+    tables: ValidatedTables | None
+    results: list[CaseResult]
+    hits: list[str]
+
+
+def _run_format(
+    source_format: SourceFormat,
+    manifest: Path,
+    cases: list[Case],
+    settings: Settings,
+    api_key: SecretStr | None,
+) -> _FormatResults:
+    """Ingest one format and score every case on it; a format that did not ingest runs none."""
+    _build_missing_fixtures(manifest)
+    ingestion = run_ingestion(manifest) if manifest.is_file() else None
+    run = FormatRun(
+        format=source_format,
+        manifest=str(manifest),
+        ingestion=ingestion.report if ingestion else None,
+        settings=_eval_settings(settings, live=api_key is not None),
+    )
+    tables = ingestion.tables if ingestion else None
+    if tables is None:
+        # A format that was not run shipped no answers, so it has nothing to check.
+        results = [
+            score_not_run(case, run_format=source_format, detail="ingestion failed")
+            for case in cases
+        ]
+        return _FormatResults(source_format, run, None, results, [])
+    loaded = LoadedFormat(run, tables, _policies(manifest, settings), citation_checker(manifest))
+    results, hits = asyncio.run(_score(cases, loaded, settings, api_key))
+    return _FormatResults(source_format, run, tables, list(results), list(hits))
 
 
 def _build_missing_fixtures(manifest: Path) -> None:

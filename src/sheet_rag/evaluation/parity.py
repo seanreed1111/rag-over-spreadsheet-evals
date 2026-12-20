@@ -80,6 +80,18 @@ def check_parity(csv_manifest: Path, xlsx_manifest: Path) -> ParityResult:
     return compare_tables(csv, xlsx)
 
 
+def format_parity(csv: ValidatedTables | None, xlsx: ValidatedTables | None) -> ParityResult:
+    """Compare the tables an eval run already ingested; a format that did not ingest is named."""
+    if csv is not None and xlsx is not None:
+        return compare_tables(csv, xlsx)
+    errors = [
+        f"{name} did not ingest"
+        for name, tables in (("csv", csv), ("xlsx", xlsx))
+        if tables is None
+    ]
+    return ParityResult(rows_compared=0, differences=[], errors=errors)
+
+
 def compare_tables(csv: ValidatedTables, xlsx: ValidatedTables) -> ParityResult:
     """Compare two sets of validated tables, ignoring locations."""
     differences: list[ParityDifference] = []

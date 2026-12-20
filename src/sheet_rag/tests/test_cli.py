@@ -7,12 +7,15 @@ from pathlib import Path
 
 import httpx
 import pytest
+from openpyxl import load_workbook
+from openpyxl.workbook.workbook import Workbook
 from typer.testing import CliRunner
 
 from sheet_rag import cli
 from sheet_rag.cli import app
 from sheet_rag.contracts.models import Case, EvalReport, Status
 from sheet_rag.evaluation import scripts
+from sheet_rag.evaluation.xlsx_fixtures import build_practice
 from sheet_rag.model.client import MistralClient
 from sheet_rag.model.scripted import ScriptStep
 
@@ -83,6 +86,7 @@ def test_evaluate_writes_a_report_with_every_case(
     assert report.run.settings is not None
     assert not report.run.settings.live
     assert report.run.settings.requested_model is None
+    assert report.parity is None  # one format has nothing to compare against
 
 
 @pytest.fixture
@@ -107,7 +111,29 @@ def test_evaluate_both_formats_builds_the_missing_workbook(project: Path, tmp_pa
     assert _counts(csv_block) == CSV_COUNTS
     assert _counts(xlsx_block) == XLSX_COUNTS
     assert output.count("must-not-ship hits: 0") == 2
-    assert len(list(tmp_path.glob("eval-*-xlsx.json"))) == 1
+    assert output.count("parity ok: 11 rows match") == 2
+    for run_format in ("csv", "xlsx"):
+        (path,) = tmp_path.glob(f"eval-*-{run_format}.json")
+        report = EvalReport.model_validate_json(path.read_text(encoding="utf-8"))
+        assert report.parity == "parity ok: 11 rows match"
+
+
+def test_evaluate_exits_1_when_the_formats_differ(project: Path, tmp_path: Path) -> None:
+    build_practice(project / "data", (project / WORKBOOK).parent)
+    book = load_workbook(project / WORKBOOK)
+    assert isinstance(book, Workbook)
+    book["exposures"]["D2"] = "1300000"  # EXP-001's amount; the CSV says 1200000
+    book.save(project / WORKBOOK)
+    args = ["evaluate", "--root", str(project), "--reports-dir", str(tmp_path), "--format", "both"]
+
+    result = CliRunner().invoke(app, args)
+
+    assert result.exit_code == 1, result.output
+    assert "exposures EXP-001 amount: csv 1200000, xlsx 1300000" in result.output
+    (path,) = tmp_path.glob("eval-*-xlsx.json")
+    report = EvalReport.model_validate_json(path.read_text(encoding="utf-8"))
+    assert report.parity is not None
+    assert report.parity.startswith("parity failed: ")
 
 
 def test_evaluate_exits_1_on_a_must_not_ship_hit(
