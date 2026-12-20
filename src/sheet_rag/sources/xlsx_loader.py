@@ -2,7 +2,7 @@
 
 The loader works on the `SheetTable` contracts from `sources.xlsx_reader`, never on Docling's
 own objects. Cell ranges come from Step 43's coordinate rule (`docs/docling-findings.md`). Each
-row carries `provenance_status="table_level"` until Step 49 has checked every range against
+row carries `provenance_status="table_level"` until Step 50 has checked every range against
 openpyxl.
 """
 

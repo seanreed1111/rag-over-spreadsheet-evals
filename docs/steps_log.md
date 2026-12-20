@@ -64,14 +64,15 @@ or dropping tests.
 - [Step 43: Docling findings](#step-43-docling-findings) (done)
 - [Step 44: The Docling reader](#step-44-the-docling-reader) (done)
 - [Step 45: The XLSX loader](#step-45-the-xlsx-loader) (done)
-- [Step 46: XLSX rows in the store, and citations rebuilt from them](#step-46-xlsx-rows-in-the-store-and-citations-rebuilt-from-them) (not-started)
-- [Step 47: Ingesting the workbook](#step-47-ingesting-the-workbook) (not-started)
-- [Step 48: The openpyxl citation check](#step-48-the-openpyxl-citation-check) (not-started)
-- [Step 49: Verified XLSX provenance](#step-49-verified-xlsx-provenance) (not-started)
-- [Step 50: Format parity](#step-50-format-parity) (not-started)
-- [Step 51: The XLSX eval](#step-51-the-xlsx-eval) (not-started)
-- [Step 52: `inspect` for XLSX](#step-52-inspect-for-xlsx) (not-started)
-- [Step 53: Lesson 6 live, in both formats](#step-53-lesson-6-live-in-both-formats) (not-started)
+- [Step 46: XLSX rows in the store](#step-46-xlsx-rows-in-the-store) (not-started)
+- [Step 47: XLSX citations rebuilt from the store](#step-47-xlsx-citations-rebuilt-from-the-store) (not-started)
+- [Step 48: Ingesting the workbook](#step-48-ingesting-the-workbook) (not-started)
+- [Step 49: The openpyxl citation check](#step-49-the-openpyxl-citation-check) (not-started)
+- [Step 50: Verified XLSX provenance](#step-50-verified-xlsx-provenance) (not-started)
+- [Step 51: Format parity](#step-51-format-parity) (not-started)
+- [Step 52: The XLSX eval](#step-52-the-xlsx-eval) (not-started)
+- [Step 53: `inspect` for XLSX](#step-53-inspect-for-xlsx) (not-started)
+- [Step 54: Lesson 6 live, in both formats](#step-54-lesson-6-live-in-both-formats) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -1225,7 +1226,7 @@ against the table's declared columns with the same rule as the CSV loader, which
 `csv_loader.py` into a shared `sources/headers.py` so the two cannot drift. It then builds one
 `SourceRow` per data row with raw string values and an `XlsxLocation` (sheet, cell range,
 cell values), skipping blank rows and reporting them. Cell ranges follow the rule from Step 43,
-and `provenance_status` stays `table_level` until Step 49 has checked every range against
+and `provenance_status` stays `table_level` until Step 50 has checked every range against
 openpyxl.
 
 Files (4): `sources/xlsx_loader.py`, `sources/tests/test_xlsx_loader.py`, `sources/headers.py`
@@ -1237,25 +1238,45 @@ The step is done when tests show `practice.xlsx` giving the same raw values per 
 CSVs, ranges such as `A3:E3` for EXP-002, a missing or extra column failing with the sheet
 named, and the CSV loader's tests passing unchanged. The gate must pass.
 
-## Step 46: XLSX rows in the store, and citations rebuilt from them
+## Step 46: XLSX rows in the store
 
 **Status:** not-started
 
-Decision 16 left two things for lesson 6: the store keeps a cell range only once it is
+Decision 16 left two things for lesson 6. The store keeps a cell range only once it is
 verified, and it joins cell values with commas, so an `XlsxLocation` cannot be rebuilt from a
-stored row. This step settles it as a decision: the store keeps the cell range and the
-provenance status for every XLSX row, and the cell values as a JSON array, so the location
-reads back exactly. `citation_from_provenance` then builds the XLSX citation, with the joined
-cells as its quote, instead of refusing it.
+stored row. This step settles it as a decision. Every business table gets a `src_status` column
+(the provenance status, null for CSV rows). For an XLSX row, the store writes the cell range
+whatever its status, and writes the cell values to `src_text` as a JSON array, so the location
+reads back exactly. The new column departs from section 10's provenance columns, which the
+decision records. The tools keep selecting the six existing columns until Step 47.
 
-Files (4): `ingest/store.py`, `ingest/tests/test_store.py`, `tools/provenance.py` and
-`tools/tests/test_provenance.py`. Size: about 160 lines.
+Files (3): `ingest/store.py`, `ingest/tests/test_pipeline_and_store.py` and
+`tools/tests/test_exposures.py`, whose hand-written `INSERT` gains the new column. Size: about
+80 lines.
 
-The step is done when tests store an XLSX row whose cell holds a comma and read back an equal
-`XlsxLocation` and citation, CSV rows store and read back unchanged, and malformed stored XLSX
-provenance (no sheet, bad JSON) raises `ProvenanceError`. The gate must pass.
+The step is done when a test stores an XLSX row whose cell holds a comma and reads back its
+range, status and cells (the JSON parses to the same list), CSV rows store unchanged with a null
+`src_status`, and the existing tool tests pass. The gate must pass.
 
-## Step 47: Ingesting the workbook
+## Step 47: XLSX citations rebuilt from the store
+
+**Status:** not-started
+
+`citation_from_provenance` builds the XLSX citation instead of refusing it. `PROVENANCE_FIELDS`
+gains `src_status`, and `tools/exposures.py` selects `PROVENANCE_SQL` instead of spelling out
+the columns, so the two cannot drift. An XLSX row needs a sheet, a range and a status and no
+line. Its `src_text` must be a JSON array of strings, and the citation's quote is the cells
+joined with commas, as the CSV line would read. A CSV row must have no status.
+
+Files (4): `tools/provenance.py`, `tools/tests/test_provenance.py`, `tools/exposures.py` and
+`tools/tests/test_exposures.py`. Size: about 140 lines.
+
+The step is done when tests rebuild an equal `XlsxLocation` and citation from stored values
+whose cell holds a comma, malformed XLSX provenance (no sheet, no range, bad JSON, not a list
+of strings, a CSV row with a status) raises `ProvenanceError`, and the CSV citations are
+unchanged. The gate must pass.
+
+## Step 48: Ingesting the workbook
 
 **Status:** not-started
 
@@ -1274,7 +1295,7 @@ CSV (4/4/2/2 read, one duplicate dropped, one unit conversion), stored rows carr
 provenance, and `lookup_exposures` answers KA-1 from the XLSX database with XLSX citations. The
 gate must pass.
 
-## Step 48: The openpyxl citation check
+## Step 49: The openpyxl citation check
 
 **Status:** not-started
 
@@ -1292,13 +1313,13 @@ The step is done when tests show a correct XLSX citation passing, a wrong range,
 and a wrong sheet each failing with a clear detail, `exposures:EXP-002` coming from an XLSX
 citation, and the CSV checks unchanged. The gate must pass.
 
-## Step 49: Verified XLSX provenance
+## Step 50: Verified XLSX provenance
 
 **Status:** not-started
 
 Section 7.2 allows `provenance_status="verified"` only once the loader's cell ranges match the
 openpyxl oracle for every row. This step adds that oracle test: ingest `practice.xlsx` and run
-every loaded row's location through Step 48's check. Once it passes, the loader marks its ranges
+every loaded row's location through Step 49's check. Once it passes, the loader marks its ranges
 `verified`, and a decision records the evidence and the rule from Step 43 it confirms. If any
 row fails, the status stays `table_level` and the gap is recorded, never patched over.
 
@@ -1309,7 +1330,7 @@ The step is done when the oracle test passes for all 11 loaded rows, the loader 
 `verified`, and `sheet-rag ingest --sources sources.xlsx.toml` reports 11/11 row locations
 verified. The gate must pass.
 
-## Step 50: Format parity
+## Step 51: Format parity
 
 **Status:** not-started
 
@@ -1323,13 +1344,13 @@ Files (2): `evaluation/parity.py` and `evaluation/tests/test_parity.py`. Size: a
 The step is done when tests show the two manifests at parity, and a workbook with one changed
 amount and one missing row failing with both differences named. The gate must pass.
 
-## Step 51: The XLSX eval
+## Step 52: The XLSX eval
 
 **Status:** not-started
 
 With the loader, store and checks in place, `sheet-rag evaluate --format xlsx` and `both` run
 the XLSX cases instead of scoring them as not run. The step builds the practice workbook first
-(per Step 47's decision) and writes the parity result into both reports for `both`. The
+(per Step 48's decision) and writes the parity result into both reports for `both`. The
 expected locations already name logical rows, so the cases need no change.
 
 Files (3): `cli.py`, `tests/test_cli.py` and `evaluation/runner.py`. Size: about 120 lines.
@@ -1338,7 +1359,7 @@ The step is done when the CLI test for `--format both` shows 11/11 on every stag
 formats with no must-not-ship hits and parity passing in the reports, and every XLSX citation
 verifies against openpyxl. The gate must pass.
 
-## Step 52: `inspect` for XLSX
+## Step 53: `inspect` for XLSX
 
 **Status:** not-started
 
@@ -1355,7 +1376,7 @@ The step is done when tests show `practice.xlsx` listed with four sheets and the
 offsets and headers, `--sheet exposures` narrowing to one, and the CSV view unchanged. The gate
 must pass.
 
-## Step 53: Lesson 6 live, in both formats
+## Step 54: Lesson 6 live, in both formats
 
 **Status:** not-started
 
