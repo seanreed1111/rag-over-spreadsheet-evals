@@ -3,11 +3,12 @@
 `MistralClient` posts each call to `{base_url}/chat/completions` on an `httpx.AsyncClient`, with
 temperature 0 and the strict JSON schema of Decision 24, and returns the reply text with the
 model id the API reported. It does not validate the reply: the run loop does that, and repairs.
-`embed` posts to `{base_url}/embeddings` for lesson 8's vector search
-(`docs/mistral-findings.md` §6). Both go through one retry loop: failures are retried by
-`RetryPolicy`. Timeouts that outlast the retries raise `ModelTimeoutError`; every other failure
-raises `ModelError`. No message it raises contains the key or the request headers: an API error
-is described by its status, type and message only.
+`chat` takes any messages and reply format, so the eval's judge (Step 79) can send its own
+prompt without the client knowing about judging. `embed` posts to `{base_url}/embeddings` for
+lesson 8's vector search (`docs/mistral-findings.md` §6). All of them go through one retry loop:
+failures are retried by `RetryPolicy`. Timeouts that outlast the retries raise
+`ModelTimeoutError`; every other failure raises `ModelError`. No message it raises contains the
+key or the request headers: an API error is described by its status, type and message only.
 
 Tests pass an `httpx.MockTransport` and a `Pacing` that does not sleep, so no request leaves the
 machine and no test waits.
@@ -129,13 +130,14 @@ class MistralClient:
 
     async def route(self, request: Request, *, repair: Repair | None = None) -> ModelOutput:
         """Choose a tool for the request; the reply should be a `ToolCall` as JSON."""
-        return await self._complete(CallKind.ROUTE, router_messages(request, repair))
+        return await self.chat(router_messages(request, repair), response_format(CallKind.ROUTE))
 
     async def explain(
         self, request: Request, result: ToolResult, *, repair: Repair | None = None
     ) -> ModelOutput:
         """Explain the tool result; the reply should be a `DraftAnswer` as JSON."""
-        return await self._complete(CallKind.EXPLAIN, explainer_messages(request, result, repair))
+        messages = explainer_messages(request, result, repair)
+        return await self.chat(messages, response_format(CallKind.EXPLAIN))
 
     async def embed(self, texts: Sequence[str], *, model: str) -> Embeddings:
         """Embed the texts in one call; the vectors come back in the order of `texts`."""
@@ -145,13 +147,19 @@ class MistralClient:
         body: dict[str, object] = {"model": model, "input": list(texts)}
         return await self._call("/embeddings", body, _embeddings_parser(len(texts)))
 
-    async def _complete(self, kind: CallKind, messages: list[ChatMessage]) -> ModelOutput:
-        """One chat call, retried by the policy; raises when every attempt failed."""
+    async def chat(
+        self, messages: Sequence[ChatMessage], reply_format: dict[str, object]
+    ) -> ModelOutput:
+        """One chat call at temperature 0, retried by the policy; raises when every attempt failed.
+
+        The reply is returned as text, unvalidated: the caller parses it against the schema it
+        asked for.
+        """
         body: dict[str, object] = {
             "model": self.config.model,
             "temperature": 0,
             "messages": [message.model_dump() for message in messages],
-            "response_format": response_format(kind),
+            "response_format": reply_format,
         }
         return await self._call("/chat/completions", body, _model_output)
 

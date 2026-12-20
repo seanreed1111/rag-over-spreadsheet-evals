@@ -375,6 +375,33 @@ class StageResult(Frozen):
     detail: str = ""
 
 
+class JudgeVerdict(Frozen):
+    """The LLM judge's reply (§15.8): explanation quality only, never numbers or citations."""
+
+    verdict: Literal["pass", "fail"]
+    reason: Annotated[str, Field(min_length=1, max_length=500)]
+
+
+class JudgeResult(Frozen):
+    """One judged answer: a verdict, or the error that kept it from one. An error never passes."""
+
+    verdict: JudgeVerdict | None = None
+    error: str | None = None
+    model: str | None = None  # the model id that judged, when a reply came back
+
+    @model_validator(mode="after")
+    def _verdict_or_error(self) -> Self:
+        if (self.verdict is None) == (self.error is None):
+            msg = "a judge result has either a verdict or an error"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def passed(self) -> bool:
+        """True only for a `pass` verdict."""
+        return self.verdict is not None and self.verdict.verdict == "pass"
+
+
 class CaseResult(Frozen):
     """One case's full result: the answer with its citations, and every stage."""
 
@@ -387,6 +414,7 @@ class CaseResult(Frozen):
     failure_label: str | None  # set only when the value is wrong (§15.6)
     model_calls: int
     latency_ms: float
+    judge: JudgeResult | None = None  # §15.8, apart from the stages: never changes a score
 
 
 class StageCount(Frozen):

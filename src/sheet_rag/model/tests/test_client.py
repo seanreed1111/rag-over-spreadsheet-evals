@@ -22,6 +22,7 @@ from sheet_rag.model.base import (
     TokenUsage,
 )
 from sheet_rag.model.client import ClientConfig, Embeddings, MistralClient, Pacing
+from sheet_rag.model.prompts import ChatMessage
 from sheet_rag.model.retry import RetryPolicy
 
 FAKE_KEY = "mstrlK4vQ9xT2bLmFAKEFAKEFAKEp7RzW3nYc8HdJ5"
@@ -183,6 +184,23 @@ def test_an_explained_reply_asks_for_a_draft_and_carries_a_repair() -> None:
     body = json.loads(recorder.requests[0].content)
     assert body["response_format"]["json_schema"]["name"] == "draft"
     assert [m["role"] for m in body["messages"]] == ["system", "user", "assistant", "user"]
+
+
+def test_chat_sends_the_caller_s_messages_and_reply_format_as_given() -> None:
+    recorder = _Recorder(_reply('{"verdict": "pass"}'))
+    messages = [ChatMessage(role="system", content="rubric"), ChatMessage(role="user", content="q")]
+    reply_format: dict[str, object] = {"type": "json_schema", "json_schema": {"name": "verdict"}}
+
+    async def call() -> ModelOutput:
+        async with recorder.client() as client:
+            return await client.chat(messages, reply_format)
+
+    output = asyncio.run(call())
+    assert output.text == '{"verdict": "pass"}'
+    body = json.loads(recorder.requests[0].content)
+    assert body["response_format"] == reply_format
+    assert body["messages"] == [message.model_dump() for message in messages]
+    assert body["temperature"] == 0
 
 
 def test_a_429_is_retried_after_the_retry_after_delay() -> None:

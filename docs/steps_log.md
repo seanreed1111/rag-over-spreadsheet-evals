@@ -97,7 +97,7 @@ or dropping tests.
 - [Step 76: The `retrieval` setting, wired in and recorded](#step-76-the-retrieval-setting-wired-in-and-recorded) (done)
 - [Step 77: Retrieval in `sheet-rag report`, and a demonstration run](#step-77-retrieval-in-sheet-rag-report-and-a-demonstration-run) (done)
 - [Step 78: Keep or drop vector search](#step-78-keep-or-drop-vector-search) (not-started)
-- [Step 79: The LLM judge](#step-79-the-llm-judge) (not-started)
+- [Step 79: The LLM judge](#step-79-the-llm-judge) (done)
 - [Step 80: The judge in the eval](#step-80-the-judge-in-the-eval) (not-started)
 - [Step 81: Calibrating the judge against your labels](#step-81-calibrating-the-judge-against-your-labels) (not-started)
 - [Step 82: Definition of done](#step-82-definition-of-done) (not-started)
@@ -1971,7 +1971,7 @@ and the README states which retrieval the eval score uses.
 
 ## Step 79: The LLM judge
 
-**Status:** not-started
+**Status:** done
 
 Section 15.8: a judge for explanation quality only (clear, answers the question, makes no claims
 beyond the evidence), never for numbers, statuses or citations. Step 79 was split in two when
@@ -1987,6 +1987,8 @@ in the contracts, because Step 80 writes them into the report.
 
 Files (5): `model/client.py`, `model/tests/test_client.py`, `contracts/models.py`,
 `evaluation/judge.py` and `evaluation/tests/test_judge.py`. Size: about 260 lines.
+
+As built: `MistralClient.chat(messages, reply_format)` is public and replaces `_complete`; `route` and `explain` call it with their own schemas. The parameter is `reply_format`, so it does not shadow `prompts.response_format`. `contracts/models.py` gains `JudgeVerdict` (`pass`/`fail` and a reason of 1 to 500 characters) and `JudgeResult`, which holds exactly one of a verdict or an error, plus the judging model id and a `passed` property. `evaluation/judge.py` has `JUDGE_SYSTEM` (the three-part rubric, ending with the explainer's document preamble), `JUDGE_FORMAT` (a strict schema named `verdict`), the `JudgeChat` protocol, `judge_messages` (explanation in an escaped `<explanation>` block, each cited quote in an escaped `<document>` block with its source and location) and `judge_answer`. Only `answered` and `absent` answers are judged, because the other statuses carry code's message rather than the model's. 15 offline tests, plus a live test that passes a clear, supported X-5 answer; it passed against `mistral-medium-3-5`, so the API accepts the verdict schema in strict mode. `CaseResult` also gains `judge: JudgeResult | None = None`, for Step 80 to fill; it is added here because `contracts/models.py` is already one of this step's files.
 
 The step is done when tests with a fake chat model show a verdict parsed, a malformed verdict
 and a failed call each recorded as an error and not a pass, the quotes escaped in the prompt,
