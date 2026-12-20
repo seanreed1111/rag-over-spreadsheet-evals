@@ -78,7 +78,7 @@ def test_exp_002_has_its_cell_range(practice: list[SheetTable]) -> None:
         sheet="exposures",
         cell_range="A3:E3",
         cell_values=["EXP-002", "CP-001", "2026-12-31", "1500000", "USD"],
-        provenance_status="table_level",
+        provenance_status="verified",
     )
 
 

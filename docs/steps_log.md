@@ -69,7 +69,7 @@ or dropping tests.
 - [Step 48: Ingesting the workbook](#step-48-ingesting-the-workbook) (done)
 - [Step 49: Building a missing fixture before loading it](#step-49-building-a-missing-fixture-before-loading-it) (done)
 - [Step 50: The openpyxl citation check](#step-50-the-openpyxl-citation-check) (done)
-- [Step 51: Verified XLSX provenance](#step-51-verified-xlsx-provenance) (not-started)
+- [Step 51: Verified XLSX provenance](#step-51-verified-xlsx-provenance) (done)
 - [Step 52: Format parity](#step-52-format-parity) (not-started)
 - [Step 53: Parity in the eval reports](#step-53-parity-in-the-eval-reports) (not-started)
 - [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (not-started)
@@ -1370,7 +1370,7 @@ citation, and the CSV checks unchanged. The gate must pass.
 
 ## Step 51: Verified XLSX provenance
 
-**Status:** not-started
+**Status:** done
 
 Section 7.2 allows `provenance_status="verified"` only once the loader's cell ranges match the
 openpyxl oracle for every row. This step adds that oracle test: ingest `practice.xlsx` and run
@@ -1380,6 +1380,8 @@ row fails, the status stays `table_level` and the gap is recorded, never patched
 
 Files (2): `sources/xlsx_loader.py` and `sources/tests/test_xlsx_oracle.py`. Size: about 90
 lines.
+
+As built: `sources/tests/test_xlsx_oracle.py` ingests `practice.xlsx` and re-reads all 12 rows read (11 loaded plus the dropped duplicate) with openpyxl through `verify_location`; all match. Because every practice table starts at A1, a second test writes a workbook with a title on row 1 and tables at C3 and G3, past a blank column, and checks both tables' ranges too. The loader now emits `verified`, its docstring points at the oracle, and Decision 30 records the evidence. `ingest --sources sources.xlsx.toml` verifies 11/11 row locations and the scripted XLSX eval stays 11/11 on every stage. Files: 3, about 120 lines.
 
 The step is done when the oracle test passes for all 11 loaded rows, the loader emits
 `verified`, and `sheet-rag ingest --sources sources.xlsx.toml` reports 11/11 row locations

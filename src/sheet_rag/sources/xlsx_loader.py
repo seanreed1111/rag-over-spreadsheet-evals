@@ -2,8 +2,9 @@
 
 The loader works on the `SheetTable` contracts from `sources.xlsx_reader`, never on Docling's
 own objects. Cell ranges come from Step 43's coordinate rule (`docs/docling-findings.md`). Each
-row carries `provenance_status="table_level"` until Step 51 has checked every range against
-openpyxl.
+row carries `provenance_status="verified"`, which §7.2 allows because the openpyxl oracle in
+`sources/tests/test_xlsx_oracle.py` re-reads every range the loader gives, for tables at A1 and
+away from it (Decision 30). A change to the coordinate rule must keep that test passing.
 """
 
 import re
@@ -101,7 +102,7 @@ def load_xlsx(
             sheet=spec.sheet,
             cell_range=_row_range(found, worksheet_row),
             cell_values=texts,
-            provenance_status="table_level",
+            provenance_status="verified",
         )
         values = dict(zip(header, texts, strict=True))
         rows.append(SourceRow(table=table, values=values, location=location))

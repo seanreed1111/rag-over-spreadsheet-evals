@@ -38,6 +38,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 27: Blank rows inside a table split it in Docling](#decision-27-blank-rows-inside-a-table-split-it-in-docling) (unresolved)
 - [Decision 28: How the store keeps XLSX provenance](#decision-28-how-the-store-keeps-xlsx-provenance) (resolved)
 - [Decision 29: Whether ingest and evaluate build `practice.xlsx` when it is missing](#decision-29-whether-ingest-and-evaluate-build-practicexlsx-when-it-is-missing) (resolved)
+- [Decision 30: XLSX cell ranges are marked `verified`](#decision-30-xlsx-cell-ranges-are-marked-verified) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -606,3 +607,22 @@ the tests build the workbook themselves.
 missing known fixture that the manifest names, from `data/` next to the manifest, and print
 what they built. An existing workbook is never rebuilt. This is Step 49.
 
+
+## Decision 30: XLSX cell ranges are marked `verified`
+
+**Status:** resolved
+
+2026-12-20, Step 51. Section 7.2 allows `provenance_status="verified"` only once the loader's
+cell ranges match the openpyxl oracle for every row. The evidence: `test_xlsx_oracle.py` ingests
+`practice.xlsx` and re-reads every row read, the 11 loaded and the dropped duplicate, with
+openpyxl through the citation check (`verify_location`). All 12 match cell by cell. Because every
+practice table starts at A1, where an offset error would not show, a second workbook puts a
+title on row 1 and two tables at C3 and G3 with a blank column between. Both tables' ranges
+match too. That confirms Step 43's coordinate rule (worksheet row = `bbox.t` + row offset + 1,
+column = `bbox.l` + column offset + 1). The options were to mark the ranges `verified` now, or
+keep `table_level` until lesson 7's traps have run.
+
+**Resolution:** Mark them `verified` now. The oracle test stays in the suite, so a change in
+Docling's coordinates or in the loader fails it rather than silently mislabeling rows. Lesson
+7's trap scenarios check their own ranges against openpyxl as well. An XLSX label now names its
+range (`practice.xlsx!exposures!A3:E3`).
