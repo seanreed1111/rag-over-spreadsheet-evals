@@ -14,7 +14,7 @@ import duckdb
 import typer
 from pydantic import SecretStr
 
-from sheet_rag.commands import fixtures
+from sheet_rag.commands import fixtures, inspection
 from sheet_rag.config import Settings
 from sheet_rag.contracts.models import (
     Case,
@@ -49,9 +49,6 @@ from sheet_rag.mistral_settings import require_mistral_key
 from sheet_rag.model.base import ChatModel
 from sheet_rag.model.client import ClientConfig, MistralClient
 from sheet_rag.model.scripted import ScriptedModel
-from sheet_rag.sources.csv_loader import CsvFile, read_csv
-from sheet_rag.sources.detect import detect_format
-from sheet_rag.sources.errors import SourceError
 from sheet_rag.tools.policy_search import PolicyIndex
 
 DEFAULT_SOURCES = Path("sources.toml")
@@ -65,6 +62,7 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(fixtures.app, name="fixtures")
+app.command()(inspection.inspect)
 
 
 class FormatChoice(StrEnum):
@@ -119,26 +117,6 @@ def ingest(
     typer.echo(f"duckdb: {duckdb_path}")
     if failures:
         raise typer.Exit(code=1)
-
-
-@app.command()
-def inspect(
-    file: Annotated[Path, typer.Argument(help="Source file to inspect.")],
-    sheet: Annotated[str | None, typer.Option(help="XLSX sheet name.")] = None,
-) -> None:
-    """Show what the loader sees: for CSV, the header and every record with its line."""
-    try:
-        csv_file = _read_for_inspection(file, sheet)
-    except SourceError as error:
-        typer.echo(str(error), err=True)
-        raise typer.Exit(code=1) from error
-    typer.echo(f"{file}: csv, {len(csv_file.records)} records")
-    typer.echo(f"  line 1 (header): {', '.join(csv_file.header)}")
-    for record in csv_file.records:
-        pairs = zip(csv_file.header, record.fields, strict=False)
-        typer.echo(f"  line {record.line}: " + " | ".join(f"{k}={v}" for k, v in pairs))
-    for line in csv_file.blank_lines:
-        typer.echo(f"  line {line}: blank (skipped)")
 
 
 @app.command()
@@ -272,16 +250,6 @@ def _build_missing_fixtures(manifest: Path) -> None:
     """Build a known fixture the manifest names when it is missing, and say so (Decision 29)."""
     for path in build_missing(manifest):
         typer.echo(f"built missing fixture: {path}")
-
-
-def _read_for_inspection(file: Path, sheet: str | None) -> CsvFile:
-    if detect_format(file) == "xlsx":
-        msg = f"{file}: XLSX inspection arrives with the Docling loader in lesson 6"
-        raise SourceError(msg)
-    if sheet is not None:
-        msg = "--sheet applies only to XLSX files"
-        raise SourceError(msg)
-    return read_csv(file, str(file))
 
 
 async def _ask_mistral(

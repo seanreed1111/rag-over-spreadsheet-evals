@@ -72,7 +72,7 @@ or dropping tests.
 - [Step 51: Verified XLSX provenance](#step-51-verified-xlsx-provenance) (done)
 - [Step 52: Format parity](#step-52-format-parity) (done)
 - [Step 53: Parity in the eval reports](#step-53-parity-in-the-eval-reports) (done)
-- [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (not-started)
+- [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (done)
 - [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (not-started)
 - [Step 56: The `report` command](#step-56-the-report-command) (not-started)
 - [Step 57: The trap harness and `typed_cells.xlsx`](#step-57-the-trap-harness-and-typed_cellsxlsx) (not-started)
@@ -1427,7 +1427,7 @@ parity failure failing the run with the difference named. The gate must pass.
 
 ## Step 54: `inspect` for XLSX
 
-**Status:** not-started
+**Status:** done
 
 Section 17: for XLSX, `sheet-rag inspect` lists the sheets, the tables Docling finds, their
 cell offsets, the header guess, merged cells and formula cells, as Docling reports them. This
@@ -1437,6 +1437,8 @@ with `--sheet` to narrow it.
 
 Files (3): `commands/inspect.py`, `commands/tests/test_inspect.py` and `cli.py`. Size: about
 180 lines.
+
+As built: the command lives in `commands/inspection.py`, not `commands/inspect.py`, because ruff's A005 rule refuses a module that shadows the standard library's `inspect`. `cli.py` registers it with `app.command()(inspection.inspect)` and loses its old helper and three imports. For XLSX it reads the workbook through Step 44's reader and prints a count of tables and sheets. For each sheet it prints each table's worksheet range and size, the header guess (Docling's header row and its cells), every row with its worksheet row number, and each merged cell as a range with its text. `--sheet` narrows the view, and an unknown sheet exits 1 naming the sheets that have tables. Docling reads cached values only, so formula cells cannot be listed, and the view ends with a line that says so. The two CSV tests moved from `tests/test_cli.py` to `commands/tests/test_inspection.py`. A workbook with a table at B3 and a merged data cell shows the worksheet ranges `B3:C6` and `C4:C5`. Files: 4, about 230 lines.
 
 The step is done when tests show `practice.xlsx` listed with four sheets and their tables,
 offsets and headers, `--sheet exposures` narrowing to one, and the CSV view unchanged. The gate

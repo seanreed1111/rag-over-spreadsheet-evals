@@ -1,4 +1,4 @@
-"""Tests for the CLI: `evaluate` with the per-case scripts, `ingest` and `inspect`."""
+"""Tests for the CLI: `evaluate` with the per-case scripts and `ingest`."""
 
 import functools
 import json
@@ -200,18 +200,6 @@ def test_ingest_fails_with_exit_code_1_on_errors(tmp_path: Path) -> None:
     )
     assert result.exit_code == 1
     assert "FAILED" in result.output
-
-
-def test_inspect_shows_lines_and_values(pytestconfig: pytest.Config) -> None:
-    output = _invoke("inspect", str(pytestconfig.rootpath / "data/exposures.csv"))
-    assert "line 1 (header): row_id, cp_id, as_of, amount, unit" in output
-    assert "line 4: row_id=EXP-003 | cp_id=CP-001 | as_of=2026-12-31 | amount=250" in output
-
-
-def test_inspect_rejects_sheet_for_csv(pytestconfig: pytest.Config) -> None:
-    path = str(pytestconfig.rootpath / "data/exposures.csv")
-    result = CliRunner().invoke(app, ["inspect", path, "--sheet", "x"])
-    assert result.exit_code == 1
 
 
 class _NoToolMistral:
