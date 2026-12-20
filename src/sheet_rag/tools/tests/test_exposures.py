@@ -10,7 +10,13 @@ import pytest
 from sheet_rag.contracts.models import LookupExposuresArgs, Reason, ToolResult
 from sheet_rag.evaluation.citations import verify_citation
 from sheet_rag.tests.builders import sample_database
-from sheet_rag.tools.exposures import EXPOSURE_SQL, StoredAmountError, lookup_exposures
+from sheet_rag.tools.exposures import (
+    EXPOSURE_SQL,
+    SNAPSHOT_SQL,
+    StoredAmountError,
+    lookup_exposures,
+)
+from sheet_rag.tools.provenance import PROVENANCE_SQL
 
 YEAR_END = date(2026, 12, 31)
 
@@ -174,3 +180,9 @@ def test_every_citation_passes_the_independent_check(
     for evidence in result.evidence:
         check = verify_citation(evidence.citation, pytestconfig.rootpath)
         assert check.passed, check.detail
+
+
+@pytest.mark.parametrize("sql", [SNAPSHOT_SQL, EXPOSURE_SQL])
+def test_queries_select_every_provenance_column_last_in_order(sql: str) -> None:
+    selected = sql.split(" FROM ", maxsplit=1)[0]
+    assert selected.endswith(PROVENANCE_SQL)

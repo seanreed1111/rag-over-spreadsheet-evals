@@ -25,12 +25,12 @@ COUNTERPARTY_SQL: Final = (
     "ORDER BY cp_id"
 )
 SNAPSHOT_SQL: Final = (
-    "SELECT snapshot_id, src_file, src_kind, src_line, src_sheet, src_range, src_text "
+    "SELECT snapshot_id, src_file, src_kind, src_line, src_sheet, src_range, src_text, src_status "
     "FROM snapshots WHERE as_of = $as_of"
 )
 EXPOSURE_SQL: Final = (
     "SELECT row_id, amount, unit, amount_usd, src_file, src_kind, src_line, "
-    "src_sheet, src_range, src_text "
+    "src_sheet, src_range, src_text, src_status "
     "FROM exposures "
     "WHERE cp_id = $cp_id AND as_of = $as_of "
     "ORDER BY row_id"

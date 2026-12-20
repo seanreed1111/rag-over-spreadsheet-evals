@@ -65,7 +65,7 @@ or dropping tests.
 - [Step 44: The Docling reader](#step-44-the-docling-reader) (done)
 - [Step 45: The XLSX loader](#step-45-the-xlsx-loader) (done)
 - [Step 46: XLSX rows in the store](#step-46-xlsx-rows-in-the-store) (done)
-- [Step 47: XLSX citations rebuilt from the store](#step-47-xlsx-citations-rebuilt-from-the-store) (not-started)
+- [Step 47: XLSX citations rebuilt from the store](#step-47-xlsx-citations-rebuilt-from-the-store) (done)
 - [Step 48: Ingesting the workbook](#step-48-ingesting-the-workbook) (not-started)
 - [Step 49: The openpyxl citation check](#step-49-the-openpyxl-citation-check) (not-started)
 - [Step 50: Verified XLSX provenance](#step-50-verified-xlsx-provenance) (not-started)
@@ -1262,7 +1262,7 @@ range, status and cells (the JSON parses to the same list), CSV rows store uncha
 
 ## Step 47: XLSX citations rebuilt from the store
 
-**Status:** not-started
+**Status:** done
 
 `citation_from_provenance` builds the XLSX citation instead of refusing it. `PROVENANCE_FIELDS`
 gains `src_status`, and `tools/exposures.py` selects `PROVENANCE_SQL` instead of spelling out
@@ -1272,6 +1272,8 @@ joined with commas, as the CSV line would read. A CSV row must have no status.
 
 Files (4): `tools/provenance.py`, `tools/tests/test_provenance.py`, `tools/exposures.py` and
 `tools/tests/test_exposures.py`. Size: about 140 lines.
+
+As built: `StoredProvenance` gains `src_status`. `_xlsx_citation` rejects a line and requires a sheet, range and status. It parses `src_text` with a strict `TypeAdapter(list[str])` and validates the `XlsxLocation`, and any `ValidationError` becomes `ProvenanceError`. The quote is `",".join(cells)`. One change from the plan: `tools/exposures.py` still spells out its columns rather than building SQL from `PROVENANCE_SQL`, because an f-string query trips ruff's S608 and would need a noqa. Each query just gains `src_status`, and a test checks that both queries' select lists end with `PROVENANCE_SQL`, so they cannot drift.
 
 The step is done when tests rebuild an equal `XlsxLocation` and citation from stored values
 whose cell holds a comma, malformed XLSX provenance (no sheet, no range, bad JSON, not a list

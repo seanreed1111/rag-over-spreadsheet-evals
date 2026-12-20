@@ -1,16 +1,17 @@
 """Turn a stored row's provenance columns into a citation (architecture §7.2, §10).
 
 Every business row in DuckDB carries `src_file, src_kind, src_line, src_sheet, src_range,
-src_text`. Tools select those columns last and hand them here. Bad or inconsistent provenance is
-an error, never a guessed location.
+src_text, src_status`. Tools select those columns last and hand them here. For an XLSX row,
+`src_text` is the cell values as a JSON array (Decision 28). Bad or inconsistent provenance is an
+error, never a guessed location.
 """
 
 from collections.abc import Sequence
 from typing import Final, Literal
 
-from pydantic import ConfigDict, ValidationError
+from pydantic import ConfigDict, TypeAdapter, ValidationError
 
-from sheet_rag.contracts.models import Citation, CsvLocation, Frozen
+from sheet_rag.contracts.models import Citation, CsvLocation, Frozen, XlsxLocation
 
 PROVENANCE_FIELDS: Final = (
     "src_file",
@@ -19,8 +20,10 @@ PROVENANCE_FIELDS: Final = (
     "src_sheet",
     "src_range",
     "src_text",
+    "src_status",
 )
 PROVENANCE_SQL: Final = ", ".join(PROVENANCE_FIELDS)
+CELL_VALUES: Final = TypeAdapter(list[str])
 
 
 class ProvenanceError(ValueError):
@@ -38,6 +41,7 @@ class StoredProvenance(Frozen):
     src_sheet: str | None
     src_range: str | None
     src_text: str
+    src_status: str | None
 
 
 def read_provenance(values: Sequence[object]) -> StoredProvenance:
@@ -55,9 +59,9 @@ def read_provenance(values: Sequence[object]) -> StoredProvenance:
 def citation_from_provenance(source_id: str, provenance: StoredProvenance) -> Citation:
     """The citation for a stored row; its quote is the stored source text."""
     if provenance.src_kind == "xlsx":
-        # The store keeps no cell range until it is verified, and joins cells without escaping,
-        # so an XlsxLocation cannot be rebuilt without inventing data (Decision 16).
-        msg = f"{source_id}: XLSX provenance is mapped in lesson 6, with the XLSX loader"
+        return _xlsx_citation(source_id, provenance)
+    if provenance.src_status is not None:
+        msg = f"{source_id}: a CSV row has no provenance status"
         raise ProvenanceError(msg)
     if provenance.src_line is None:
         msg = f"{source_id}: a CSV row needs src_line"
@@ -73,3 +77,29 @@ def citation_from_provenance(source_id: str, provenance: StoredProvenance) -> Ci
         msg = f"{source_id}: invalid CSV location: {error}"
         raise ProvenanceError(msg) from error
     return Citation(source_id=source_id, location=location, quote=provenance.src_text)
+
+
+def _xlsx_citation(source_id: str, provenance: StoredProvenance) -> Citation:
+    """The citation for a stored XLSX row; its quote is the cells joined with commas."""
+    if provenance.src_line is not None:
+        msg = f"{source_id}: an XLSX row has no src_line"
+        raise ProvenanceError(msg)
+    sheet, cell_range, status = provenance.src_sheet, provenance.src_range, provenance.src_status
+    if sheet is None or cell_range is None or status is None:
+        msg = f"{source_id}: an XLSX row needs src_sheet, src_range and src_status"
+        raise ProvenanceError(msg)
+    try:
+        cells = CELL_VALUES.validate_json(provenance.src_text, strict=True)
+        location = XlsxLocation.model_validate(
+            {
+                "file": provenance.src_file,
+                "sheet": sheet,
+                "cell_range": cell_range,
+                "cell_values": cells,
+                "provenance_status": status,
+            }
+        )
+    except ValidationError as error:
+        msg = f"{source_id}: invalid XLSX location: {error}"
+        raise ProvenanceError(msg) from error
+    return Citation(source_id=source_id, location=location, quote=",".join(cells))
