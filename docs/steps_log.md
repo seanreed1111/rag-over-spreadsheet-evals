@@ -49,7 +49,7 @@ or dropping tests.
 - [Step 28: Verify the Mistral API before coding](#step-28-verify-the-mistral-api-before-coding) (done)
 - [Step 29: Settings and the Mistral key](#step-29-settings-and-the-mistral-key) (done)
 - [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (done)
-- [Step 31: The retry policy](#step-31-the-retry-policy) (not-started)
+- [Step 31: The retry policy](#step-31-the-retry-policy) (done)
 - [Step 32: The Mistral client](#step-32-the-mistral-client) (not-started)
 - [Step 33: Each model call recorded in the run](#step-33-each-model-call-recorded-in-the-run) (not-started)
 - [Step 34: Traces, with redaction](#step-34-traces-with-redaction) (not-started)
@@ -903,7 +903,7 @@ computed total, and that a repair adds the previous output and the error. The ga
 
 ## Step 31: The retry policy
 
-**Status:** not-started
+**Status:** done
 
 Section 12.2's retry rules become a module of their own, `model/retry.py`, with no HTTP calls in
 it, so they can be tested exactly: which outcomes are retried (timeouts, connection errors, 429
@@ -912,6 +912,8 @@ jitter, from an injected random source), and `Retry-After` honored in both of it
 and an HTTP date, with a cap so a bad header cannot stall the run past its timeout.
 
 Files (2): `model/retry.py` and `model/tests/test_retry.py`. Size: about 160 lines.
+
+As built (2 files, about 170 lines). `RetryPolicy` is a frozen dataclass whose random source is injected, so the tests fix the jitter. The policy classifies statuses only; the client maps httpx's timeout and connection errors to retries itself, which keeps httpx out of this module. The backoff uses `math.ldexp`, because `2**retry` on an int is typed as `Any`.
 
 The step is done when tests show each status and error kind classified, the backoff sequence for
 a fixed random source, both `Retry-After` forms parsed, a past or garbled date ignored in favor of
