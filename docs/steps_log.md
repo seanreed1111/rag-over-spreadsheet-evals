@@ -58,7 +58,7 @@ or dropping tests.
 - [Step 37: KA-6's fault in a live run](#step-37-ka-6s-fault-in-a-live-run) (done)
 - [Step 38: The eval runner, out of the CLI](#step-38-the-eval-runner-out-of-the-cli) (done)
 - [Step 39: `evaluate --live`](#step-39-evaluate---live) (done)
-- [Step 40: Live tests and the first real eval report](#step-40-live-tests-and-the-first-real-eval-report) (not-started)
+- [Step 40: Live tests and the first real eval report](#step-40-live-tests-and-the-first-real-eval-report) (done)
 <!-- toc:end -->
 
 <!--
@@ -1098,7 +1098,7 @@ must pass.
 
 ## Step 40: Live tests and the first real eval report
 
-**Status:** not-started
+**Status:** done
 
 This step adds `harness/tests/test_live.py`, marked `live` and skipped when `MISTRAL_API_KEY` is
 unset: each of the eleven cases runs against the real `mistral-medium-3-5` on the CSV sources and
@@ -1110,6 +1110,8 @@ README and the steps log. Cases the real model fails become steps of their own (
 prompt changes in Step 30's module), each re-run and recorded, not quietly tuned away.
 
 Files (2): `harness/tests/test_live.py` and `README.md`. Size: about 120 lines.
+
+As built: the live tests are in `src/sheet_rag/tests/test_live.py`, not `harness/tests/`, because they use the client, the run loop and the eval scorer, and the lowest package holding all three is the top one. A module fixture runs the eleven cases once through `run_and_score`, and each case is its own test, so a failure names the case and the stage. Without the key they skip (13 skipped). Through `with-mistral` all 13 passed (11.9 s), and `sheet-rag evaluate --live --format csv` wrote the first real report, `artifacts/reports/eval-20261220T172022544870Z-csv.json`: 11/11 on every stage, no must-not-ship hits, model `mistral-medium-3-5`, every case routed right with no repairs or retries. No case failed, so no prompt-fix steps were needed. Lesson 5's exit check is met.
 
 The step is done when `uv run pytest` skips the live tests without a key, the live tests have run once through
 the wrapper, and the first real eval report is written and its stage counts are in the
