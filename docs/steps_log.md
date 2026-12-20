@@ -70,7 +70,7 @@ or dropping tests.
 - [Step 49: Building a missing fixture before loading it](#step-49-building-a-missing-fixture-before-loading-it) (done)
 - [Step 50: The openpyxl citation check](#step-50-the-openpyxl-citation-check) (done)
 - [Step 51: Verified XLSX provenance](#step-51-verified-xlsx-provenance) (done)
-- [Step 52: Format parity](#step-52-format-parity) (not-started)
+- [Step 52: Format parity](#step-52-format-parity) (done)
 - [Step 53: Parity in the eval reports](#step-53-parity-in-the-eval-reports) (not-started)
 - [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (not-started)
 - [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (not-started)
@@ -1389,7 +1389,7 @@ verified. The gate must pass.
 
 ## Step 52: Format parity
 
-**Status:** not-started
+**Status:** done
 
 Section 15.3: `evaluation/parity.py` loads the same logical tables from `sources.toml` and
 `sources.xlsx.toml` and compares the validated typed rows, ignoring locations: same keys, same
@@ -1397,6 +1397,8 @@ values, same order by key. It returns a `ParityResult` that lists each differenc
 and column, and a one-line summary for the report's `parity` field.
 
 Files (2): `evaluation/parity.py` and `evaluation/tests/test_parity.py`. Size: about 150 lines.
+
+As built: `check_parity(csv_manifest, xlsx_manifest)` runs the full ingestion on both and `compare_tables` compares the typed rows by each table's key (row_id, cp_id, as_of, user_id), with locations left out and every other field compared as text, `amount_usd` and the conversion note included. A difference names table, key and column, and a row present in one format only is reported with column `*`. If either format fails ingestion, the result carries those errors instead of a comparison. `ParityResult.summary` is the one line for the report: `parity ok: 11 rows match`, or the first three differences and a count of the rest. The failing test edits a built workbook with openpyxl (EXP-002's amount changed, EXP-004's row deleted) and finds both. Files: 2, about 200 lines.
 
 The step is done when tests show the two manifests at parity, and a workbook with one changed
 amount and one missing row failing with both differences named. The gate must pass.
