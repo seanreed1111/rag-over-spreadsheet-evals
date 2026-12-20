@@ -1532,6 +1532,8 @@ must pass.
 
 **Status:** not-started
 
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
+
 Two traps that move the header down the sheet. `offset_header.xlsx` has two title rows above the
 header, so the manifest sets `header_row = 3`, and the loaded rows' cell ranges must start at
 row 4. `merged_title.xlsx` has a merged title cell across the table's width above the header.
@@ -1551,6 +1553,8 @@ The gate must pass.
 
 **Status:** not-started
 
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
+
 `two_tables.xlsx` puts `snapshots` and `user_desks` side by side on one sheet, with a blank
 column between them. Step 43 found that a blank column splits Docling's tables, so each manifest
 entry names the same sheet with its own `range`, and Step 45's selection picks the one table
@@ -1568,6 +1572,8 @@ pass.
 ## Step 61: Blank rows inside a table: `blank_rows.xlsx`
 
 **Status:** not-started
+
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
 
 Blocked on Decision 27, which needs your choice first. Docling ends a table at a blank row, so
 `blank_rows.xlsx` (blank rows inside `exposures`) arrives as two or more tables. Section 15.4
@@ -1589,6 +1595,8 @@ openpyxl. The gate must pass.
 
 **Status:** not-started
 
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
+
 `text_numbers.xlsx` stores amounts as text with thousands separators (`"1,500,000"`). Section
 15.4 expects parity after normalization, recorded in the report. The CSV path never sees a
 separator, so this is a new rule in ingest validation. The rule strips a comma only when it is a
@@ -1609,6 +1617,8 @@ rejected with the cell named. The gate must pass.
 
 **Status:** not-started
 
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
+
 `formula_cached.xlsx` holds EXP-003's `amount` as `=250` with the cached value 250 saved in the
 file. openpyxl writes formulas without cached values, so the builder must write the cache
 itself. Step 43 found that Docling reads with `data_only=True`, so it should get `250` and reach
@@ -1627,6 +1637,8 @@ pass.
 ## Step 64: Formulas with no cached value: `formula_uncached.xlsx`
 
 **Status:** not-started
+
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
 
 Blocked on Decision 26, which needs your choice first. A formula with no cached value arrives from
 Docling as an empty cell. Section 15.4 expects an ingestion error that names the cell. Option 1
@@ -1648,6 +1660,8 @@ empty or zero amount is ever stored. The gate must pass.
 
 **Status:** not-started
 
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
+
 `hidden_sheet.xlsx` adds a hidden sheet with conflicting exposures. Step 43 found that Docling
 includes hidden sheets and does not mark them. The loader only reads the sheets the manifest
 names, so the hidden sheet is ignored unless named. The scenario checks both sides: parity when
@@ -1664,6 +1678,8 @@ The step is done when both scenarios pass and the findings note the limit. The g
 ## Step 66: Conflicting duplicates: `duplicate_conflict.xlsx`
 
 **Status:** not-started
+
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
 
 `duplicate_conflict.xlsx` maps `CP-001` to two different desks. Ingest validation already fails
 on conflicting duplicates for CSV (section 9). Section 15.4 expects the XLSX error to give both
@@ -1682,6 +1698,8 @@ duplicate tests still name line numbers. The gate must pass.
 
 **Status:** not-started
 
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
+
 Lesson 7's exit check: every trap scenario passes, and findings and limitations are recorded.
 This step runs the full trap feature and `sheet-rag fixtures build` (which now writes all eleven
 workbooks), runs `sheet-rag inspect` on each, and writes up what each trap showed. That goes in
@@ -1697,6 +1715,8 @@ entry, and the README lists the limitations. This meets lesson 7's exit check.
 ## Step 68: Docling's CSV input next to the native loader
 
 **Status:** not-started
+
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
 
 Lesson 8 is optional, and its steps are done only if you choose them. This first one runs the
 four CSVs through Docling's CSV input and compares the result with the native loader, as section
@@ -1715,6 +1735,8 @@ CSV path keeps and loses. The gate must pass.
 ## Step 69: Hold-out cases
 
 **Status:** not-started
+
+Deferred by Decision 31: skipped for now, so work goes on from Step 70.
 
 Section 21 asks for hold-out cases written after tuning and reported separately, so the eval
 score is not only measured on the cases the prompts were tuned against. You write the questions,
@@ -1828,7 +1850,8 @@ fails with `model_timeout` and budgets are enforced, and that traces hold no key
 text. It checks that openpyxl is confined by ruff and pandas is absent, and that `uv run
 pytest`, ruff, ty and `uv build` (no `tests/` folders in the wheel or sdist) all pass. Each item
 gets one sentence of evidence in the README, and any gap becomes a step of its own rather than
-being fixed here. Decision 25's deadline (switch the model before 2027-04-30) is restated in the
+being fixed here. While Steps 59 to 69 stay deferred (Decision 31), the trap item,
+lesson 7's findings and the hold-out cases are reported as deferred, not as passing. Decision 25's deadline (switch the model before 2027-04-30) is restated in the
 README.
 
 Files (1): `README.md`. Size: about 60 lines.
