@@ -134,10 +134,13 @@ must-not-ship hits.
   cell ranges (EXP-002 is `exposures!A3:E3`). `sources.xlsx.toml` ingests the workbook into
   DuckDB with the same counts as the CSVs. The store keeps each XLSX row's range, provenance
   status and cells, so XLSX citations are rebuilt exactly (Decision 28). `ingest` and `evaluate`
-  build `practice.xlsx` when it is missing (Decision 29). The ranges stay `table_level` until
-  they are checked against openpyxl.
-- **Not yet:** the openpyxl check of XLSX citations, verified ranges, format parity and `inspect`
-  for XLSX (the rest of lesson 6), and lesson 7's XLSX trap fixtures.
+  build `practice.xlsx` when it is missing (Decision 29). The citation verifier re-reads each
+  XLSX citation's `sheet!cell_range` with openpyxl and compares it cell by cell, without the
+  project's loaders, and maps it to the same logical row as its CSV twin (`exposures:EXP-002`).
+  The ranges are still marked `table_level` until a test has checked every row's range against
+  openpyxl.
+- **Not yet:** verified ranges, format parity, parity in the eval reports and `inspect` for XLSX
+  (the rest of lesson 6), and lesson 7's XLSX trap fixtures.
 
 ## Current eval score
 
@@ -166,11 +169,10 @@ document. KA-6 passes by failing visibly: its explainer call gets an injected ti
 answer is `failed` with `model_timeout`. `uv run pytest -m live` (through `with-mistral`) runs the
 same eleven cases as tests, and all pass.
 
-**XLSX (scripted, after Step 49):** `sheet-rag evaluate --format xlsx` gives 11/11 on every
-stage except citation_verified, which is **7/11**, with 0 must-not-ship hits. The four cases
-that cite exposure or snapshot rows (KA-1, KA-2, X-1, X-2) give the right answers and
-citations, but nothing can verify an XLSX citation yet: the openpyxl check is the next step.
-The live eval has not been run on XLSX yet.
+**XLSX (scripted, after Step 50):** `sheet-rag evaluate --format xlsx` gives **11/11 on every
+stage**, with 0 must-not-ship hits, the same as CSV. Every XLSX citation re-reads correctly from
+the workbook with openpyxl, and `sheet-rag ingest --sources sources.xlsx.toml` verifies 11/11
+row locations. The live eval has not been run on XLSX yet.
 
 ## Setup and commands
 
