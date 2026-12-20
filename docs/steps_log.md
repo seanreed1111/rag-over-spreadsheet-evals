@@ -27,7 +27,7 @@ or dropping tests.
 - [Step 6: Model interface and the scripted model](#step-6-model-interface-and-the-scripted-model) (done)
 - [Step 7: The tool registry](#step-7-the-tool-registry) (done)
 - [Step 8: Answer validation](#step-8-answer-validation) (done)
-- [Step 9: The run loop](#step-9-the-run-loop) (not-started)
+- [Step 9: The run loop](#step-9-the-run-loop) (done)
 <!-- toc:end -->
 
 <!--
@@ -282,7 +282,7 @@ The gate must pass.
 
 ## Step 9: The run loop
 
-**Status:** not-started
+**Status:** done
 
 This step replaces the lesson 1 stub in `harness/run.py` with the run loop of section 12.3.
 `run_question` becomes async and takes the request, a `ChatModel` and the read-only DuckDB
@@ -301,9 +301,14 @@ The CLI's `evaluate` now loads each format's validated tables into a temporary D
 passes a scripted model with an empty script, so every run still fails with `model_error` and the
 scores do not change. Per-case scripts come in a later step.
 
+As built, the bounds are a `RunLimits` model with the section 12.2 defaults; lesson 5 can fill it
+from settings. A tool's own exceptions (a database error, bad stored provenance, or
+`ToolUnavailableError` for `search_policy`) are raised rather than turned into a model failure,
+because none of the run's failure reasons describes them. For a format whose ingestion failed,
+`evaluate` passes a connection to an empty in-memory database.
+
 Files (4): `harness/run.py`, `harness/tests/test_run.py`, `cli.py` and `tests/test_cli.py`.
-Estimated size: about 450 lines. If it grows past 500, the parsing of model output with its one
-repair moves into its own module and step.
+Size: 448 changed lines.
 
 The step is done when tests with scripted models show that KA-1, KA-2, KA-3, KA-4, X-1, X-2, X-3
 and X-4 end with the expected status, reason, value and citations; that a scripted timeout gives
@@ -314,8 +319,10 @@ evaluate` reports the same counts as before. The gate must pass.
 After these three steps, lesson 3 still needs:
 
 - per-case scripts for the eval, so `sheet-rag evaluate` runs the scripted model case by case,
-  together with the `citation_verified` stage using the independent check, and a decision on how
-  a format whose ingestion failed is run;
+  together with the `citation_verified` stage using the independent check. It needs two
+  decisions: how a format whose ingestion failed is run (its tool calls would hit an empty
+  database), and what KA-5 and X-5 do while `search_policy` raises `ToolUnavailableError` until
+  lesson 4;
 - the must-not-ship checks;
 - the BDD answer-contract scenarios.
 

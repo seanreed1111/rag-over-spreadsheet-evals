@@ -3,14 +3,20 @@
 Commands (ingest, inspect, ask, evaluate, fixtures, report) are added lesson by lesson.
 """
 
+import asyncio
+import tempfile
+from collections.abc import Generator
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
+import duckdb
 import typer
 
-from sheet_rag.contracts.models import FormatRun, Request, SourceFormat
+from sheet_rag.contracts.models import Case, FormatRun, Request, RunRecord, SourceFormat
 from sheet_rag.evaluation.cases import load_cases
 from sheet_rag.evaluation.citations import verify_location
 from sheet_rag.evaluation.report import build_report, summarize, write_report
@@ -19,6 +25,8 @@ from sheet_rag.harness.run import run_question
 from sheet_rag.ingest.pipeline import ingest as run_ingestion
 from sheet_rag.ingest.report import summarize_ingestion, write_ingestion_report
 from sheet_rag.ingest.store import IngestionRunRow, log_failed_run, store_tables
+from sheet_rag.ingest.validate import ValidatedTables
+from sheet_rag.model.scripted import ScriptedModel
 from sheet_rag.sources.csv_loader import CsvFile, read_csv
 from sheet_rag.sources.detect import detect_format
 from sheet_rag.sources.errors import SourceError
@@ -129,15 +137,18 @@ def evaluate(
         "xlsx": root / DEFAULT_XLSX_SOURCES,
     }
     for source_format in _formats(run_format):
-        run = _format_run(source_format, manifests[source_format])
+        manifest = manifests[source_format]
+        ingestion = run_ingestion(manifest) if manifest.is_file() else None
+        run = FormatRun(
+            format=source_format,
+            manifest=str(manifest),
+            ingestion=ingestion.report if ingestion else None,
+        )
+        with _eval_database(ingestion.tables if ingestion else None) as connection:
+            records = asyncio.run(_run_cases(cases, connection))
         results = [
-            score_case(
-                case,
-                run_question(Request(question=case.question, user_id=case.user_id)),
-                run_format=source_format,
-                parse_ok=run.parse_ok,
-            )
-            for case in cases
+            score_case(case, record, run_format=source_format, parse_ok=run.parse_ok)
+            for case, record in zip(cases, records, strict=True)
         ]
         report = build_report(
             run, results, project_root=root, dataset_dirs=[root / "data", root / "evals"]
@@ -157,8 +168,31 @@ def _read_for_inspection(file: Path, sheet: str | None) -> CsvFile:
     return read_csv(file, str(file))
 
 
-def _format_run(source_format: SourceFormat, manifest: Path) -> FormatRun:
-    if not manifest.is_file():
-        return FormatRun(format=source_format, manifest=str(manifest))
-    report = run_ingestion(manifest).report
-    return FormatRun(format=source_format, manifest=str(manifest), ingestion=report)
+async def _run_cases(cases: list[Case], connection: duckdb.DuckDBPyConnection) -> list[RunRecord]:
+    # Per-case scripts come in a later step. Until then the empty script fails every run with
+    # model_error, as the lesson 1 stub did, so the scores do not change.
+    records: list[RunRecord] = []
+    for case in cases:
+        request = Request(question=case.question, user_id=case.user_id)
+        records.append(await run_question(request, model=ScriptedModel([]), connection=connection))
+    return records
+
+
+@contextmanager
+def _eval_database(tables: ValidatedTables | None) -> Generator[duckdb.DuckDBPyConnection]:
+    """A read-only connection to the format's tables, or to an empty database without them."""
+    if tables is None:
+        with duckdb.connect(":memory:") as connection:
+            yield connection
+        return
+    with tempfile.TemporaryDirectory(prefix="sheet-rag-eval-") as folder:
+        db_path = Path(folder) / "eval.duckdb"
+        run = IngestionRunRow(
+            run_id=uuid4().hex,
+            started_at=datetime.now(tz=UTC),
+            manifest="evaluate",
+            report_path=None,
+        )
+        store_tables(db_path, tables, run)
+        with duckdb.connect(str(db_path), read_only=True) as connection:
+            yield connection

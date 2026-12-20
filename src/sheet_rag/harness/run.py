@@ -1,24 +1,163 @@
 """Answer one question (architecture §12.3).
 
-Lesson 1 stub: there are no loaders, tools or model yet, so every run fails visibly. The stub
-exists so the eval loop, scoring and report can be built and checked end to end first. Lesson 3
-replaces it with the real run loop.
+The model routes the request, code runs the chosen tool, the model explains the result, and code
+builds the answer. Every model output is validated; invalid output gets one re-ask with the
+validation error. The bounds of §12.2 apply to the whole run. A tool's own exceptions (a database
+error, bad stored provenance, a tool not built yet) are not model failures and are raised.
 """
 
+import asyncio
+import time
+from collections.abc import Awaitable, Callable
+from typing import Annotated
 from uuid import uuid4
 
-from sheet_rag.contracts.models import Answer, Reason, Request, RunRecord, Status
+import duckdb
+from pydantic import Field, TypeAdapter, ValidationError
 
-STUB_EXPLANATION = "The harness is not implemented yet (lesson 1 stub)."
+from sheet_rag.contracts.models import (
+    Answer,
+    DraftAnswer,
+    Frozen,
+    NoToolCall,
+    Reason,
+    Request,
+    RunRecord,
+    ToolCall,
+    ToolResult,
+)
+from sheet_rag.harness.validate_answer import (
+    answer_for_unanswered_result,
+    answer_from_result,
+    failed,
+    unanswered,
+)
+from sheet_rag.model.base import ChatModel, ModelError, ModelOutput, ModelTimeoutError, Repair
+from sheet_rag.tools.registry import run_tool, source_exists
+
+TOOL_CALL: TypeAdapter[ToolCall] = TypeAdapter(ToolCall)
 
 
-def run_question(request: Request) -> RunRecord:
-    """Return a `failed` answer for any request; nothing is routed or retrieved."""
-    del request  # the stub answers every request the same way
-    answer = Answer(
-        run_id=uuid4().hex,
-        status=Status.FAILED,
-        reason=Reason.MODEL_ERROR,
-        explanation=STUB_EXPLANATION,
+class RunLimits(Frozen):
+    """The bounds on one run (§12.2)."""
+
+    max_model_calls: Annotated[int, Field(ge=1)] = 4  # counting repairs
+    max_repairs: Annotated[int, Field(ge=0)] = 1  # re-asks per model output
+    run_timeout_s: Annotated[float, Field(gt=0)] = 60.0
+
+
+class _InvalidOutputError(Exception):
+    """Model output still invalid after the allowed repairs."""
+
+
+class _BudgetExceededError(Exception):
+    """The run needed more model calls than allowed."""
+
+
+async def run_question(
+    request: Request,
+    *,
+    model: ChatModel,
+    connection: duckdb.DuckDBPyConnection,
+    limits: RunLimits | None = None,
+) -> RunRecord:
+    """Route, run the tool, explain and validate; every outcome is a `RunRecord`."""
+    run = _Run(request, model, connection, limits or RunLimits())
+    started = time.perf_counter()
+    answer = await run.answer()
+    return RunRecord(
+        answer=answer,
+        tool_call=run.tool_call,
+        tool_result=run.tool_result,
+        model_calls=run.model_calls,
+        schema_valid=run.schema_valid,
+        latency_ms=(time.perf_counter() - started) * 1000,
     )
-    return RunRecord(answer=answer)
+
+
+class _Run:
+    """The state of one run: what was called, how often, and with which model."""
+
+    def __init__(
+        self,
+        request: Request,
+        model: ChatModel,
+        connection: duckdb.DuckDBPyConnection,
+        limits: RunLimits,
+    ) -> None:
+        self.request = request
+        self.model = model
+        self.connection = connection
+        self.limits = limits
+        self.run_id = uuid4().hex
+        self.model_id: str | None = None
+        self.model_calls = 0
+        self.schema_valid = True
+        self.tool_call: ToolCall | None = None
+        self.tool_result: ToolResult | None = None
+
+    async def answer(self) -> Answer:
+        """The run's answer; model and budget failures become `failed` answers."""
+        try:
+            async with asyncio.timeout(self.limits.run_timeout_s):
+                return await self._steps()
+        except TimeoutError:
+            detail = f"run took longer than {self.limits.run_timeout_s} s"
+            return failed(self.run_id, Reason.BUDGET_EXCEEDED, detail, self.model_id)
+        except _BudgetExceededError as error:
+            return failed(self.run_id, Reason.BUDGET_EXCEEDED, str(error), self.model_id)
+        except _InvalidOutputError as error:
+            return failed(self.run_id, Reason.INVALID_MODEL_OUTPUT, str(error), self.model_id)
+        except ModelTimeoutError as error:
+            return failed(self.run_id, Reason.MODEL_TIMEOUT, str(error), self.model_id)
+        except ModelError as error:
+            return failed(self.run_id, Reason.MODEL_ERROR, str(error), self.model_id)
+
+    async def _steps(self) -> Answer:
+        request = self.request
+        call, _ = await self._ask(
+            lambda repair: self.model.route(request, repair=repair), TOOL_CALL.validate_json
+        )
+        self.tool_call = call
+        if isinstance(call, NoToolCall):
+            return unanswered(self.run_id, Reason.NO_TOOL_APPLIES, self.model_id)
+        result = run_tool(self.connection, call, request.user_id)
+        self.tool_result = result
+        if result.finding == "unanswered":
+            return answer_for_unanswered_result(self.run_id, result, self.model_id)
+        draft, model_id = await self._ask(
+            lambda repair: self.model.explain(request, result, repair=repair),
+            DraftAnswer.model_validate_json,
+        )
+        return answer_from_result(
+            self.run_id,
+            result,
+            draft,
+            model=model_id,
+            source_exists=lambda source_id: source_exists(self.connection, source_id),
+        )
+
+    async def _ask[T](
+        self,
+        call: Callable[[Repair | None], Awaitable[ModelOutput]],
+        parse: Callable[[str], T],
+    ) -> tuple[T, str]:
+        """Call the model and validate its output, re-asking with the error when allowed.
+
+        Returns the parsed output and the id of the model that produced it.
+        """
+        repair: Repair | None = None
+        for _ in range(self.limits.max_repairs + 1):
+            if self.model_calls >= self.limits.max_model_calls:
+                msg = f"more than {self.limits.max_model_calls} model calls"
+                raise _BudgetExceededError(msg)
+            self.model_calls += 1
+            output = await call(repair)
+            self.model_id = output.model
+            try:
+                return parse(output.text), output.model
+            except ValidationError as error:
+                repair = Repair(previous_output=output.text, error=str(error))
+        self.schema_valid = False
+        msg = f"model output invalid after {self.limits.max_repairs} repair(s)"
+        raise _InvalidOutputError(msg)

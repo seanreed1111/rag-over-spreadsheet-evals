@@ -1,4 +1,4 @@
-"""Tests for the CLI: `evaluate` with the stub harness, `ingest` and `inspect`."""
+"""Tests for the CLI: `evaluate` with an empty model script, `ingest` and `inspect`."""
 
 from pathlib import Path
 
@@ -6,13 +6,14 @@ import pytest
 from typer.testing import CliRunner
 
 from sheet_rag.cli import app
-from sheet_rag.contracts.models import EvalReport
+from sheet_rag.contracts.models import EvalReport, Reason
 
-# Worked out by hand for a stub that answers `failed` (reason model_error) with no value, no
-# citations and no routing (Decision 7). An empty answer meets an empty expectation: KA-6
-# expects `failed` (status, completed); 8 cases expect no value; 5 expect no sources or
-# locations. Since lesson 2 the CSV sources ingest cleanly, so CSV parse is 11/11; there is no
-# XLSX manifest until lesson 6, so XLSX parse is 0/11.
+# Worked out by hand for runs that fail with `model_error` and no value, citations or routing:
+# the lesson 1 stub did that, and since Step 9 the run loop does it with an empty model script
+# (Decision 7). An empty answer meets an empty expectation: KA-6 expects `failed` (status,
+# completed); 8 cases expect no value; 5 expect no sources or locations. Since lesson 2 the CSV
+# sources ingest cleanly, so CSV parse is 11/11; there is no XLSX manifest until lesson 6, so
+# XLSX parse is 0/11.
 STUB_COUNTS = {
     "parse": "11/11",
     "route": "0/11",
@@ -59,6 +60,7 @@ def test_evaluate_writes_a_report_with_every_case(
     assert report.run.ingestion is not None
     assert report.run.ingestion.rows_read["exposures"] == 4
     assert {count.stage: count.label for count in report.stage_counts} == STUB_COUNTS
+    assert {case.answer.reason for case in report.cases} == {Reason.MODEL_ERROR}
 
 
 def test_evaluate_both_formats(pytestconfig: pytest.Config, tmp_path: Path) -> None:
