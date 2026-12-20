@@ -11,7 +11,7 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 ## What it does today
 
-Lessons 1 to 5 are complete: `sheet-rag ask` answers a question with Mistral
+Lessons 1 to 5 are complete and lesson 6 has begun: `sheet-rag ask` answers a question with Mistral
 (`mistral-medium-3-5`), and the eval runs either with scripted models or, with `--live`, against
 the real model, where all eleven cases pass every stage. The project loads and
 validates the spreadsheet data and the Markdown policies, and has a complete run loop: a model
@@ -124,8 +124,14 @@ must-not-ship hits.
   the explainer call after a real routing call (`evaluation/faults.py`). The report records the
   model id the API returned, the budgets and the retrieval settings. The same cases run as
   pytest tests marked `live` (`src/sheet_rag/tests/test_live.py`), skipped without the key.
-- **Not yet:** lesson 6 XLSX through Docling, and lesson 7
-  the XLSX trap fixtures.
+- **Lesson 6, under way: XLSX through Docling.** `sheet-rag fixtures build` writes
+  `artifacts/fixtures/xlsx/practice.xlsx`, one sheet per CSV table with every cell as text
+  (`evaluation/xlsx_fixtures.py`). [docs/docling-findings.md](docs/docling-findings.md) records
+  what Docling 2.159.1 gives for a workbook, probed offline: sheets, table splits, cell offsets,
+  merged cells, formulas, numbers, hidden sheets. It also gives the rule that maps a cell to its
+  worksheet coordinate. `sources/xlsx_reader.py` turns Docling's output into plain `SheetTable`
+  contracts with that rule. The XLSX loader, ingestion and eval come next.
+- **Not yet:** the rest of lesson 6, and lesson 7's XLSX trap fixtures.
 
 ## Current eval score
 
@@ -165,6 +171,7 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 uv sync                                   # install (editable) with dev and eval groups
 uv run sheet-rag ingest                   # load + validate sources.toml into DuckDB
 uv run sheet-rag inspect data/exposures.csv   # what the loader sees, line by line
+uv run sheet-rag fixtures build           # write the XLSX fixtures to artifacts/fixtures/xlsx/
 uv run sheet-rag evaluate                 # run the eval: --format csv|xlsx|both
 ~/.local/bin/with-mistral uv run sheet-rag evaluate --live   # the eval against Mistral
 ~/.local/bin/with-mistral uv run pytest -m live              # the live tests
