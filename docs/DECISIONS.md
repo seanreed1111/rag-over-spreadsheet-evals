@@ -301,6 +301,11 @@ bookkeeping files (`docs/steps_log.md`, `docs/DECISIONS.md`, `.beads/issues.json
 and their changes in a step stay limited to that step's own entries. README updates before a push
 go in their own commit.
 
+**Clarified 2026-12-20:** the 5-file limit counts only Python (`.py`) files, empty `__init__.py`
+files included. Data, docs, config (`pyproject.toml`, `sources.toml`), lock files and `.gitkeep`
+files do not count toward the 5. The 500-line limit is unchanged: it counts every file except the
+three bookkeeping files.
+
 ## Decision 16: XLSX provenance waits for lesson 6
 
 **Status:** resolved
