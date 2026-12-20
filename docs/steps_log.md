@@ -34,7 +34,7 @@ or dropping tests.
 - [Step 13: Logical locations for citations](#step-13-logical-locations-for-citations) (done)
 - [Step 14: Score `citation_verified` with the independent check](#step-14-score-citation_verified-with-the-independent-check) (done)
 - [Step 15: Must-not-ship checks](#step-15-must-not-ship-checks) (done)
-- [Step 16: BDD answer-contract scenarios](#step-16-bdd-answer-contract-scenarios) (not-started)
+- [Step 16: BDD answer-contract scenarios](#step-16-bdd-answer-contract-scenarios) (done)
 <!-- toc:end -->
 
 <!--
@@ -480,7 +480,7 @@ for both formats and exits 0. The gate must pass.
 
 ## Step 16: BDD answer-contract scenarios
 
-**Status:** not-started
+**Status:** done
 
 Section 16 asks for answer-contract scenarios written in Gherkin, so the contract can be read as
 plain sentences. This step adds `harness/tests/bdd/features/answer_contract.feature` with one
@@ -501,6 +501,12 @@ steps module exposes one function that defines the steps with `stacklevel`, and 
 calls it once, so the steps stay in `steps/` and no star import is needed.
 
 Files (3): the feature file, the steps module and the test module. Size: about 150 lines.
+
+As built (about 155 lines; the empty `features/.gitkeep` is removed now that the folder has a
+file), the examples also check the value and the citations' logical locations, so each example
+states the whole contract for its case. pytest rewrites asserts only in test modules, so a bare
+assert in the steps module failed with no detail; each step now says what it got and what it
+expected, and a broken example reads `status unanswered, expected absent`.
 
 The step is done when `uv run pytest` collects and passes the seven scenarios, and a broken
 example (a wrong expected status) fails with the status named. The gate must pass.
