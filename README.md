@@ -11,7 +11,8 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 ## What it does today
 
-Lessons 1 to 3 are complete, and lesson 4's exit check is met. The project loads and
+Lessons 1 to 4 are complete, and lesson 5 (the real model) is under way: its client, prompts,
+retries and settings exist and are tested, but nothing calls Mistral yet. The project loads and
 validates the spreadsheet data and the Markdown policies, and has a complete run loop: a model
 routes the question, code runs the tool and builds a cited answer. The eval runs every case
 through that loop with a scripted model, and all eleven cases pass every stage, with no
@@ -89,16 +90,33 @@ must-not-ship hits.
   index, a value of 0, a failed answer with a value, an access-denied answer that leaks an amount,
   citation or row id, or an exposure explanation stating a number or date that no tool produced.
   `evaluate` prints the hits, writes them into the report and exits 1 if there are any.
+- **Settings (`config.py`).** Every setting (model, base URL, timeouts, retries, run budgets,
+  policy search limits, paths) has a default and can be overridden with a `SHEET_RAG_` variable.
+  The model defaults to `mistral-medium-3-5`
+  ([Decision 25](docs/DECISIONS.md#decision-25-keep-mistral-medium-3-5-although-mistrals-documentation-marks-it-deprecated)).
+  The Mistral key is read only from the environment, never from a file, and is supplied for one
+  command at a time by the `with-mistral` wrapper (`mistral_settings.py`,
+  [Decision 23](docs/DECISIONS.md#decision-23-how-the-project-gets-the-mistral-key)).
+- **Prompts (`model/prompts.py`).** The router and explainer prompts. Evidence and policy text
+  go inside `<document>` blocks, escaped so source text cannot close its block, and the prompt
+  says that text inside them is data, not instructions. Each call asks for strict JSON matching
+  a schema generated from the contract models
+  ([Decision 24](docs/DECISIONS.md#decision-24-which-structured-output-mode-the-client-asks-for)).
+- **Mistral client (`model/client.py`).** An async client for Mistral's chat API that
+  implements the `ChatModel` protocol. It retries 429s and 5xx errors with capped, jittered
+  backoff and honors `Retry-After` (`model/retry.py`). Each output reports its attempts, HTTP
+  status and token counts. It is tested against a mock transport; the API findings it is built
+  on are in [docs/mistral-findings.md](docs/mistral-findings.md).
 - **Answer-contract scenarios.** `harness/tests/bdd/features/answer_contract.feature` states
   the contract for each exposure case (KA-1 to KA-4, X-1 to X-3) in Gherkin: status, reason,
   value, independently verified citations and where they point.
-- **Not yet:** a real model. Lesson 5 adds the Mistral model (with the policy and cell text
-  delimited in its prompt) and the `ask` command, lesson 6 XLSX through Docling, and lesson 7
+- **Not yet:** the rest of lesson 5: recording each model call in the run, traces, the `ask`
+  command and a live eval against Mistral. Then lesson 6 XLSX through Docling, and lesson 7
   the XLSX trap fixtures.
 
 ## Current eval score
 
-From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 25 (lesson 4's number checks),
+From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 33 (the Mistral client's call details),
 with the per-case scripts. Must-not-ship hits: 0.
 
 | Stage | Passed |
