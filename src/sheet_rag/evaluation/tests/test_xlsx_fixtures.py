@@ -1,6 +1,7 @@
 """Tests for the XLSX fixture builder, reading the built workbooks back with openpyxl."""
 
 import shutil
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from sheet_rag.evaluation.xlsx_fixtures import (
     PRACTICE_TABLES,
     TEXT_FORMAT,
     build_all,
+    build_fixture,
     build_missing,
     build_practice,
     read_records,
@@ -69,6 +71,35 @@ def test_a_value_starting_with_equals_is_text_not_a_formula(tmp_path: Path) -> N
     cell = load_workbook(path)["t"]["A2"]
     assert cell.value == "=1+1"
     assert cell.data_type == "s"
+
+
+@pytest.fixture(scope="module")
+def typed_cells(data_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Workbook:
+    (spec,) = (spec for spec in FIXTURES if spec.name == "typed_cells.xlsx")
+    workbook = load_workbook(build_fixture(spec, data_dir, tmp_path_factory.mktemp("typed")))
+    assert isinstance(workbook, Workbook)
+    return workbook
+
+
+@pytest.mark.parametrize("table", PRACTICE_TABLES)
+def test_typed_cells_holds_numbers_and_dates_with_the_csv_values(
+    typed_cells: Workbook, data_dir: Path, table: str
+) -> None:
+    records = read_records(data_dir / f"{table}.csv")
+    header = records[0]
+    rows = list(typed_cells[table].iter_rows())
+    assert [cell.value for cell in rows[0]] == header
+    for row, record in zip(rows[1:], records[1:], strict=True):
+        for column, cell, text in zip(header, row, record, strict=True):
+            if column == "amount":
+                assert cell.data_type == "n"
+                assert str(cell.value) == text
+            elif column == "as_of":
+                assert isinstance(cell.value, datetime)  # openpyxl reads a date back this way
+                assert cell.value.date().isoformat() == text
+                assert cell.is_date
+            else:
+                assert (cell.value, cell.data_type) == (text, "s")
 
 
 def test_build_all_writes_every_fixture(data_dir: Path, tmp_path: Path) -> None:

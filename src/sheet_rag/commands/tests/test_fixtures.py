@@ -7,15 +7,15 @@ from openpyxl import Workbook, load_workbook
 from typer.testing import CliRunner
 
 from sheet_rag.cli import app
-from sheet_rag.evaluation.xlsx_fixtures import PRACTICE_TABLES
+from sheet_rag.evaluation.xlsx_fixtures import FIXTURES, PRACTICE_TABLES
 
 
-def test_build_writes_practice_workbook(pytestconfig: pytest.Config, tmp_path: Path) -> None:
+def test_build_writes_every_fixture(pytestconfig: pytest.Config, tmp_path: Path) -> None:
     out = tmp_path / "xlsx"
     data = pytestconfig.rootpath / "data"
     result = CliRunner().invoke(app, ["fixtures", "build", "--data", str(data), "--out", str(out)])
     assert result.exit_code == 0, result.output
-    assert result.output == f"wrote {out / 'practice.xlsx'}\n"
+    assert result.output.splitlines() == [f"wrote {out / spec.name}" for spec in FIXTURES]
     workbook = load_workbook(out / "practice.xlsx")
     assert isinstance(workbook, Workbook)
     assert workbook.sheetnames == list(PRACTICE_TABLES)

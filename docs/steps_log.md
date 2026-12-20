@@ -75,7 +75,7 @@ or dropping tests.
 - [Step 54: `inspect` for XLSX](#step-54-inspect-for-xlsx) (done)
 - [Step 55: Lesson 6 live, in both formats](#step-55-lesson-6-live-in-both-formats) (done)
 - [Step 56: The `report` command](#step-56-the-report-command) (done)
-- [Step 57: The `typed_cells.xlsx` fixture](#step-57-the-typed_cellsxlsx-fixture) (not-started)
+- [Step 57: The `typed_cells.xlsx` fixture](#step-57-the-typed_cellsxlsx-fixture) (done)
 - [Step 58: The trap harness](#step-58-the-trap-harness) (not-started)
 - [Step 59: Header offsets: `offset_header.xlsx` and `merged_title.xlsx`](#step-59-header-offsets-offset_headerxlsx-and-merged_titlexlsx) (not-started)
 - [Step 60: Two tables on one sheet: `two_tables.xlsx`](#step-60-two-tables-on-one-sheet-two_tablesxlsx) (not-started)
@@ -1486,7 +1486,7 @@ value or source ids, only in locations. The gate must pass.
 
 ## Step 57: The `typed_cells.xlsx` fixture
 
-**Status:** not-started
+**Status:** done
 
 Split from the old Step 57, which would have touched six files: adding a fixture also changes
 the `fixtures build` test, which expected exactly one workbook. This step is the builder alone.
@@ -1498,6 +1498,8 @@ expect one `wrote` line per entry in `FIXTURES`, so later trap steps leave it al
 
 Files (3): `evaluation/xlsx_fixtures.py`, `evaluation/tests/test_xlsx_fixtures.py` and
 `commands/tests/test_fixtures.py`. Size: about 110 lines.
+
+As built: `write_text_sheet` takes an optional map from column name to converter. A data cell in a mapped column is written as the converted value with openpyxl's default format, and every other cell stays text as before. `typed_cells_workbook` uses `TYPED_COLUMNS` (`amount` as an int, or a Decimal when not whole; `as_of` as a date), and `practice_workbook` is the same builder with no map. Both share `_sheet_per_table`. The tests read each typed sheet back with openpyxl: amounts are numeric cells whose value prints as the CSV text, `as_of` cells are date cells on the CSV date, and every other cell is text. `fixtures build` now writes `practice.xlsx` and `typed_cells.xlsx`, and its test expects one line per `FIXTURES` entry. Files: 3, about 90 lines.
 
 The step is done when tests show the typed sheets holding numbers and dates (not text) with the
 same values as the CSVs, every other cell still text, and `sheet-rag fixtures build` writing both

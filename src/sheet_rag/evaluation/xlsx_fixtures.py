@@ -7,8 +7,10 @@ entries in it, not new entry points.
 """
 
 import csv
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 from openpyxl import Workbook
@@ -41,32 +43,67 @@ def read_records(path: Path) -> list[list[str]]:
         return list(csv.reader(handle))
 
 
-def write_text_sheet(workbook: Workbook, title: str, records: list[list[str]]) -> None:
+def _number(text: str) -> int | Decimal:
+    """A CSV amount as a real number: whole amounts as int, so Excel shows no decimals."""
+    value = Decimal(text)
+    return int(value) if value == value.to_integral_value() else value
+
+
+Converter = Callable[[str], object]
+# typed_cells.xlsx: the columns a hand-made workbook would hold as numbers and dates.
+TYPED_COLUMNS: dict[str, Converter] = {"amount": _number, "as_of": date.fromisoformat}
+
+
+def write_text_sheet(
+    workbook: Workbook,
+    title: str,
+    records: list[list[str]],
+    typed: Mapping[str, Converter] | None = None,
+) -> None:
     """Add a sheet holding `records` from A1, every cell a string in the Text format.
 
-    A value starting with `=` stays text: setting the data type after the value stops openpyxl
-    from reading it as a formula.
+    A data cell in a column named in `typed` is converted instead and keeps openpyxl's default
+    format (a date shows as yyyy-mm-dd). A value starting with `=` stays text: setting the data
+    type after the value stops openpyxl from reading it as a formula.
     """
+    converters = typed or {}
     sheet = workbook.create_sheet(title)
+    header = records[0]
     for row_number, record in enumerate(records, start=1):
         for column_number, text in enumerate(record, start=1):
+            convert = converters.get(header[column_number - 1]) if row_number > 1 else None
+            if convert is not None:
+                sheet.cell(row=row_number, column=column_number, value=convert(text))
+                continue
             cell = sheet.cell(row=row_number, column=column_number, value=text)
             cell.data_type = "s"
             cell.number_format = TEXT_FORMAT
 
 
-def practice_workbook(data_dir: Path) -> Workbook:
-    """One sheet per CSV table, named after the table, header on row 1, all cells as text."""
+def _sheet_per_table(data_dir: Path, typed: Mapping[str, Converter] | None) -> Workbook:
     workbook = Workbook()
     default = workbook.active
     if default is not None:
         workbook.remove(default)
     for table in PRACTICE_TABLES:
-        write_text_sheet(workbook, table, read_records(data_dir / f"{table}.csv"))
+        write_text_sheet(workbook, table, read_records(data_dir / f"{table}.csv"), typed)
     return workbook
 
 
-FIXTURES: tuple[FixtureSpec, ...] = (FixtureSpec("practice.xlsx", practice_workbook),)
+def practice_workbook(data_dir: Path) -> Workbook:
+    """One sheet per CSV table, named after the table, header on row 1, all cells as text."""
+    return _sheet_per_table(data_dir, None)
+
+
+def typed_cells_workbook(data_dir: Path) -> Workbook:
+    """`practice.xlsx` with `amount` as real numbers and `as_of` as real dates (§15.4)."""
+    return _sheet_per_table(data_dir, TYPED_COLUMNS)
+
+
+FIXTURES: tuple[FixtureSpec, ...] = (
+    FixtureSpec("practice.xlsx", practice_workbook),
+    FixtureSpec("typed_cells.xlsx", typed_cells_workbook),
+)
 
 
 def build_fixture(spec: FixtureSpec, data_dir: Path, out_dir: Path) -> Path:
