@@ -7,8 +7,7 @@ also knows where cited sources live (DuckDB tables and the policy index), so ans
 check that a cited source exists (§13.1 rule 5) without knowing either.
 
 Policy searches and policy sources go to the `PolicyIndex` the caller passes, always explicitly,
-so a run can never search an empty index by accident. `NO_POLICIES` is that empty index, for
-callers that mean "no documents".
+so a run can never search an empty index by accident.
 """
 
 from typing import Final
@@ -23,7 +22,6 @@ SOURCE_EXISTS_SQL: Final = (
     "SELECT EXISTS (SELECT 1 FROM exposures WHERE row_id = $source_id) "
     "OR EXISTS (SELECT 1 FROM snapshots WHERE snapshot_id = $source_id)"
 )
-NO_POLICIES: Final = PolicyIndex([])
 
 
 def run_tool(

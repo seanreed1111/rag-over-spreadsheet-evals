@@ -45,7 +45,7 @@ or dropping tests.
 - [Step 24: Rules 2 and 3 in answer validation, with one repair](#step-24-rules-2-and-3-in-answer-validation-with-one-repair) (done)
 - [Step 25: Remove the policy stub and the registry's empty-index default](#step-25-remove-the-policy-stub-and-the-registrys-empty-index-default) (done)
 - [Step 26: The run loop takes the policy index explicitly](#step-26-the-run-loop-takes-the-policy-index-explicitly) (done)
-- [Step 27: Remove `NO_POLICIES`](#step-27-remove-no_policies) (not-started)
+- [Step 27: Remove `NO_POLICIES`](#step-27-remove-no_policies) (done)
 - [Step 28: Verify the Mistral API before coding](#step-28-verify-the-mistral-api-before-coding) (not-started)
 - [Step 29: Settings and the Mistral key](#step-29-settings-and-the-mistral-key) (not-started)
 - [Step 30: Prompts, with delimited evidence](#step-30-prompts-with-delimited-evidence) (not-started)
@@ -814,7 +814,7 @@ get the sample index from the builder, and the gate passes.
 
 ## Step 27: Remove `NO_POLICIES`
 
-**Status:** not-started
+**Status:** done
 
 After Step 26 the only user of `NO_POLICIES` in `tools/registry.py` is the registry's own tests,
 so a constant that exists for tests no longer belongs in production code. The registry tests use
@@ -822,6 +822,8 @@ the builder's sample index, or `PolicyIndex([])` where they mean "no documents",
 registry's docstring drops the empty-index note.
 
 Files (2): `tools/registry.py` and `tools/tests/test_registry.py`. Size: about 25 lines.
+
+As built (2 files, about 20 lines), as planned. The registry tests name their empty index `NO_DOCUMENTS` and take the sample index from `tests/builders.py`.
 
 The step is done when `grep NO_POLICIES src` finds nothing and the gate passes. Lesson 4 is then
 complete apart from the delimited evidence, which comes with the explainer prompt in Step 30.
