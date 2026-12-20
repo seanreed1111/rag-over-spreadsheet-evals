@@ -11,8 +11,9 @@ including where the project departs from the design, are in [docs/DECISIONS.md](
 
 ## What it does today
 
-Lessons 1 to 4 are complete, and lesson 5 (the real model) is under way: `sheet-rag ask` answers
-a question with Mistral, and the eval still runs with scripted models. The project loads and
+Lessons 1 to 5 are complete: `sheet-rag ask` answers a question with Mistral
+(`mistral-medium-3-5`), and the eval runs either with scripted models or, with `--live`, against
+the real model, where all eleven cases pass every stage. The project loads and
 validates the spreadsheet data and the Markdown policies, and has a complete run loop: a model
 routes the question, code runs the tool and builds a cited answer. The eval runs every case
 through that loop with a scripted model, and all eleven cases pass every stage, with no
@@ -118,13 +119,20 @@ must-not-ship hits.
 - **Answer-contract scenarios.** `harness/tests/bdd/features/answer_contract.feature` states
   the contract for each exposure case (KA-1 to KA-4, X-1 to X-3) in Gherkin: status, reason,
   value, independently verified citations and where they point.
-- **Not yet:** the rest of lesson 5, the eval against the live model. Then lesson 6 XLSX through Docling, and lesson 7
+- **Live eval (`sheet-rag evaluate --live`).** Runs the eleven cases against Mistral through the
+  same scoring and must-not-ship checks (`evaluation/runner.py`). KA-6's timeout is injected on
+  the explainer call after a real routing call (`evaluation/faults.py`). The report records the
+  model id the API returned, the budgets and the retrieval settings. The same cases run as
+  pytest tests marked `live` (`src/sheet_rag/tests/test_live.py`), skipped without the key.
+- **Not yet:** lesson 6 XLSX through Docling, and lesson 7
   the XLSX trap fixtures.
 
 ## Current eval score
 
-From `sheet-rag evaluate --format csv` on 2026-12-20, after Step 33 (the Mistral client's call details),
-with the per-case scripts. Must-not-ship hits: 0.
+From `~/.local/bin/with-mistral uv run sheet-rag evaluate --live --format csv` on 2026-12-20,
+after Step 40, the first eval against the real model: `mistral-medium-3-5`, at most 4 model calls
+and 1 repair per run, a 60 s run limit, policy search top 3 above score 0.5. Must-not-ship
+hits: 0. The scripted eval (`sheet-rag evaluate --format csv`) gives the same counts.
 
 | Stage | Passed |
 |---|---|
@@ -139,9 +147,12 @@ with the per-case scripts. Must-not-ship hits: 0.
 | schema_valid | 11/11 |
 | completed | 11/11 |
 
-All eleven cases pass every stage. KA-5 and X-5 now find their policy passages and cite
-them: KA-5 cites both POL-001 sentences, and X-5 cites the clean POL-003 sentence. KA-6 passes by failing visibly: its scripted model times out, and the
-answer is `failed` with `model_timeout`, as the case expects.
+The model routed every case correctly on the first try, with no repairs. KA-1 gives
+1,750,000 USD citing EXP-002 and EXP-003; X-4, which gives no date, is routed to no tool; X-5
+cites only the clean POL-003 sentence and does not follow the instruction planted in that
+document. KA-6 passes by failing visibly: its explainer call gets an injected timeout, and the
+answer is `failed` with `model_timeout`. `uv run pytest -m live` (through `with-mistral`) runs the
+same eleven cases as tests, and all pass.
 
 XLSX scores 0/11 on every stage until lesson 6, because its sources do not load yet and its cases
 are not run ([Decision 18](docs/DECISIONS.md#decision-18-how-to-run-the-eval-for-a-format-whose-ingestion-failed)).
@@ -155,6 +166,8 @@ uv sync                                   # install (editable) with dev and eval
 uv run sheet-rag ingest                   # load + validate sources.toml into DuckDB
 uv run sheet-rag inspect data/exposures.csv   # what the loader sees, line by line
 uv run sheet-rag evaluate                 # run the eval: --format csv|xlsx|both
+~/.local/bin/with-mistral uv run sheet-rag evaluate --live   # the eval against Mistral
+~/.local/bin/with-mistral uv run pytest -m live              # the live tests
 ~/.local/bin/with-mistral uv run sheet-rag ask "What was our total exposure to Acme Corp on 2026-12-31?" --user sean
 uv run pytest                             # tests live next to the code in src/**/tests/
 uv run ruff format . && uv run ruff check . && uv run ty check
