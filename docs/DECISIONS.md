@@ -29,6 +29,7 @@ its status; it is updated whenever a decision is added or resolved.
 - [Decision 18: How to run the eval for a format whose ingestion failed](#decision-18-how-to-run-the-eval-for-a-format-whose-ingestion-failed) (resolved)
 - [Decision 19: Where KA-6's scripted timeout happens](#decision-19-where-ka-6s-scripted-timeout-happens) (resolved)
 - [Decision 20: The line range of a sentence that shares a line with another](#decision-20-the-line-range-of-a-sentence-that-shares-a-line-with-another) (resolved)
+- [Decision 21: How KA-5's policy citations map to its expected location](#decision-21-how-ka-5s-policy-citations-map-to-its-expected-location) (resolved)
 <!-- toc:end -->
 
 <!--
@@ -406,3 +407,26 @@ the case expectations without changing either, and a citation still names whole 
 contain its quote, which is what the independent check (section 13.2) reads. The cost is a range
 one line wider than the sentence in a case like POL-003's first sentence. The quote stays the
 single sentence, so the injected text is still never quoted.
+
+## Decision 21: How KA-5's policy citations map to its expected location
+
+**Status:** resolved
+
+2026-12-20, found while building Step 18. KA-5's query finds both sentences of POL-001: the
+thousands sentence on line 4 (BM25 score 3.65) and the reporting sentence on line 3 (0.57, just
+above the 0.5 threshold). Mapped one citation at a time they are `POL-001:3-3` and `POL-001:4-4`,
+but KA-5 expects `POL-001:3-4`, so it would fail `citation_verified`. The options:
+
+1. Merge per document: map all of an answer's citations to one document to a single line range,
+   from the first cited line to the last (`POL-001:3-4`).
+2. Change KA-5's expectation to `POL-001:3-3;POL-001:4-4`.
+3. Raise the threshold so only the thousands sentence comes back; the expectation would still
+   need changing to `POL-001:4-4`.
+
+**Resolution:** Option 1, chosen by the user on 2026-12-20, to be built in Step 21. The possible
+gap: the merged range runs from the first cited line to the last, so if a document's cited
+sentences were not next to each other (say lines 3 and 7), the logical location `3-7` would also
+cover lines 4 to 6, which no citation names, and `citation_verified` could not tell. Today every
+cited range in the sample data touches the next, so nothing is hidden. Each citation is still
+checked on its own by the independent verifier, so a wrong quote or line fails whatever the
+merge does; only the comparison with `expected_locations` uses the merged range.

@@ -38,6 +38,9 @@ or dropping tests.
 - [Step 17: The policy loader](#step-17-the-policy-loader) (done)
 - [Step 18: BM25 policy search](#step-18-bm25-policy-search) (done)
 - [Step 19: Wire the policy index into the run loop](#step-19-wire-the-policy-index-into-the-run-loop) (done)
+- [Step 20: Verify policy citations independently](#step-20-verify-policy-citations-independently) (not-started)
+- [Step 21: One logical location per cited policy document](#step-21-one-logical-location-per-cited-policy-document) (not-started)
+- [Step 22: Evaluate with the real policy index](#step-22-evaluate-with-the-real-policy-index) (not-started)
 <!-- toc:end -->
 
 <!--
@@ -611,9 +614,63 @@ marked unsupported is `unanswered` with `no_supporting_passage`, that with no in
 is `unanswered` with `no_supporting_passage` as before, and that `source_exists` knows policy
 ids from the index. The gate must pass.
 
-After these steps, the eval still runs with the empty index. Next comes the policy verifier in
-`evaluation/citations.py` (section 13.2), then the step that builds the index from
-the manifest in `evaluate`, adds the explainer drafts for KA-5 and X-5, and checks their
-expected locations. KA-5 expects `POL-001:3-4` while its query may match both of POL-001's
-one-line sentences, which the citation mapping gives as `POL-001:3-3` and `POL-001:4-4`; that
-mismatch will be logged as a decision when it shows up, not patched over.
+After these steps, the eval still runs with the empty index.
+
+## Step 20: Verify policy citations independently
+
+**Status:** not-started
+
+Section 13.2 says a policy citation is checked by reading lines `line_start` to `line_end` of the
+file and confirming the quote appears in their joined text, with white space normalized. The
+independent checker in `evaluation/citations.py` has had no policy verifier until now; it
+reported "no verifier for policy yet". This step adds it, reading the file directly and never
+through the policy loader, so a loader bug cannot vouch for itself.
+
+Files (2): `evaluation/citations.py` and `evaluation/tests/test_citations.py`. Size: about 70
+lines.
+
+The step is done when tests show that every chunk the loader produces passes the check, that a
+quote that is not in the named lines fails with the lines it read, that a sentence split across
+two lines passes, that a range past the end of the file fails, and that a missing file fails.
+The gate must pass.
+
+## Step 21: One logical location per cited policy document
+
+**Status:** not-started
+
+Decision 21 merges an answer's citations to one policy document into a single logical location,
+from the first cited line to the last, so KA-5's two POL-001 sentences map to `POL-001:3-4` as
+its expectation says. This step adds `CitationChecker.logical_locations(citations)`, which maps
+row citations as before and merges policy ranges per document, and has the `citation_verified`
+stage compare that set with the case's `expected_locations`. Each citation is still checked on
+its own, so the merge cannot hide a wrong quote; the gap that Decision 21 notes (uncited lines
+inside a merged range) is named in the method's docstring.
+
+Files (4): `evaluation/citations.py`, `evaluation/tests/test_citations.py`,
+`evaluation/scoring.py` and `evaluation/tests/test_scoring.py`. Size: about 90 lines.
+
+The step is done when tests show that POL-001 lines 3 and 4 map to `POL-001:3-4`, that one
+POL-003 citation maps to `POL-003:3-4`, that row citations map as before, that citations to two
+documents give one location each, and that `evaluate` reports the same counts as before. The
+gate must pass.
+
+## Step 22: Evaluate with the real policy index
+
+**Status:** not-started
+
+This step lets the eval answer policy questions. `evaluate` builds a `PolicyIndex` from the
+manifest's policy folder, passes it to every run, and uses it in the must-not-ship source check,
+so a policy citation is known to the index. `evaluation/scripts.py` gets the explainer drafts for
+KA-5 and X-5 (each citing its document, with `supported` true), so those runs reach answer
+validation instead of running out of script.
+
+Files (4): `cli.py`, `evaluation/scripts.py`, `evaluation/tests/test_scripts.py` and
+`tests/test_cli.py`. Size: about 80 lines.
+
+The step is done when `evaluate --format csv` reports every stage at 11/11 with no must-not-ship
+hits, worked out case by case in the test, and the gate passes.
+
+After these steps, lesson 4 still needs the §13.1 number and zero checks in answer validation
+(its exit check rejects a scripted explainer that reports 0 for KA-1), the explainer's delimited
+evidence, which arrives with the real model's prompt, and the removal of the stub and the
+empty-index defaults once every caller passes the real index.
